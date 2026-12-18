@@ -1,4 +1,5 @@
 import type { Dir, MenuId } from '../types';
+import { PROFILES, FONT_STYLE_OPTIONS, FONT_SIZE_OPTIONS } from '../settings.svelte';
 
 export type FocusZone =
   | 'sidebar'
@@ -15,6 +16,9 @@ export interface ContentFocusSnapshot {
   zone: ContentZone;
   row: number;
   col: number;
+  /** Pengaturan: kolom aktif & indeks item dalam grup segmented. */
+  settingsSide?: 'left' | 'right';
+  settingsItem?: number;
 }
 
 export interface NavigationConfig {
@@ -27,6 +31,40 @@ export interface NavigationConfig {
   /** Jumlah item menu utama sidebar (slot mini-player berada setelah indeks ini). */
   sidebarMenuCount: number;
 }
+
+type SettingsCellKind = 'seg' | 'step' | 'toggle' | 'action';
+
+interface SettingsCell {
+  kind: SettingsCellKind;
+  /** Jumlah item horizontal (hanya relevan untuk 'seg'). */
+  count: number;
+}
+
+/**
+ * Layout Pengaturan 2 kolom: tiap baris = SATU target fokus D-Pad.
+ * 'seg' = grup tombol segmented (Profil/Gaya Font/Ukuran) — Kiri/Kanan
+ * berpindah antar item dulu, baru menyeberang kolom di tepi grup.
+ * 'step'/'toggle'/'action' = baris tunggal — panah menyeberang kolom,
+ * Enter/OK untuk aktivasi (stepper di-cycle maju).
+ */
+const SETTINGS_COLS: Record<'left' | 'right', SettingsCell[]> = {
+  left: [
+    { kind: 'seg', count: PROFILES.length }, // Profil
+    { kind: 'step', count: 1 }, // Batas Waktu Belajar
+    { kind: 'toggle', count: 1 }, // Filter Konten Usia Anak
+    { kind: 'step', count: 1 }, // Kualitas Visual & Sampul
+    { kind: 'toggle', count: 1 }, // Putar Otomatis Antrean Berikutnya
+    { kind: 'seg', count: FONT_STYLE_OPTIONS.length }, // Gaya Font
+    { kind: 'seg', count: FONT_SIZE_OPTIONS.length } // Ukuran
+  ],
+  right: [
+    { kind: 'step', count: 1 }, // Resolusi Audio
+    { kind: 'step', count: 1 }, // Output Audio
+    { kind: 'toggle', count: 1 }, // Efek Suara Navigasi Remote
+    { kind: 'action', count: 1 }, // Uji Koneksi
+    { kind: 'action', count: 1 } // Tentang ClassOS™ Family
+  ]
+};
 
 class FocusManager {
   zone = $state<FocusZone>('rows');
@@ -42,6 +80,10 @@ class FocusManager {
   colIndex = $state(0);
   /** True saat fokus D-Pad berada di pill "+ Playlist" milik kartu aktif. */
   rowSub = $state(false);
+
+  /** Pengaturan: kolom aktif ('left'|'right') dan item dalam grup segmented. */
+  settingsSide = $state<'left' | 'right'>('left');
+  settingsItem = $state(0);
 
   quizRow = $state(0);
   quizCol = $state(0);
@@ -132,7 +174,13 @@ class FocusManager {
         this.lastContentFocus = { zone: 'hero', row: this.heroRow, col: this.heroCol };
         break;
       case 'rows':
-        this.lastContentFocus = { zone: 'rows', row: this.rowIndex, col: this.colIndex };
+        this.lastContentFocus = {
+          zone: 'rows',
+          row: this.rowIndex,
+          col: this.colIndex,
+          settingsSide: this.settingsSide,
+          settingsItem: this.settingsItem
+        };
         break;
       case 'quiz':
         this.lastContentFocus = { zone: 'quiz', row: this.quizRow, col: this.quizCol };
@@ -153,6 +201,8 @@ class FocusManager {
     this.heroCol = 0;
     this.quizRow = 0;
     this.quizCol = 0;
+    this.settingsSide = 'left';
+    this.settingsItem = 0;
     this.prePlayerBarZone = 'rows';
     const nextZone: ContentZone =
       preferHero && this.config.heroRows.length > 0 ? 'hero' : 'rows';
@@ -202,6 +252,8 @@ class FocusManager {
       this.rowIndex = snap.row;
       this.colIndex = snap.col;
       this.rowSub = false;
+      this.settingsSide = snap.settingsSide ?? 'left';
+      this.settingsItem = snap.settingsItem ?? 0;
     }
     this.clampAll();
   }
@@ -228,6 +280,18 @@ class FocusManager {
     this.colIndex = col;
     this.rowSub = false;
     this.prePlayerBarZone = 'rows';
+    this.clampAll();
+    this.captureSnapshot();
+  }
+
+  /** Fokus sel Pengaturan via hover mouse: kolom + baris + item segmented. */
+  focusSettingsCell(side: 'left' | 'right', row: number, item = 0): void {
+    if (this.activeMenu !== 'settings') return;
+    this.zone = 'rows';
+    this.settingsSide = side;
+    this.rowIndex = row;
+    this.settingsItem = item;
+    this.rowSub = false;
     this.clampAll();
     this.captureSnapshot();
   }
@@ -353,7 +417,8 @@ class FocusManager {
         this.moveHero(dir, menuCount);
         break;
       case 'rows':
-        this.moveRows(dir, menuCount);
+        if (this.activeMenu === 'settings') this.moveSettings(dir, menuCount);
+        else this.moveRows(dir, menuCount);
         break;
       case 'quiz':
         this.moveQuiz(dir, menuCount);
@@ -450,6 +515,64 @@ class FocusManager {
       }
       // Bar bawah dihapus (W5): fokus tetap di Hero pada baris terakhir.
     }
+  }
+
+  /**
+   * Navigasi Pengaturan 2 kolom deterministik (bukan jarak spasial):
+   * - Atas/Bawah: baris sebelumnya/berikutnya DI KOLOM YANG SAMA.
+   * - Kiri/Kanan: baris step/toggle/action langsung menyeberang kolom
+   *   (Enter/OK untuk aktivasi — stepper di-cycle maju).
+   *   Grup 'seg' (Profil/Gaya Font/Ukuran) dulu berjalan antar item,
+   *   menyeberang kolom hanya di tepi grup.
+   * - Kiri dari kolom kiri (tepi kiri layar) -> sidebar.
+   * - Kanan dari kolom kanan -> tetap di tempat.
+   */
+  private moveSettings(dir: Dir, menuCount: number): void {
+    const rows = SETTINGS_COLS[this.settingsSide];
+    const r = Math.max(0, Math.min(rows.length - 1, this.rowIndex));
+    const cell = rows[r];
+
+    if (dir === 'up' || dir === 'down') {
+      const next = r + (dir === 'up' ? -1 : 1);
+      if (next >= 0 && next < rows.length) {
+        this.rowIndex = next;
+        this.settingsItem = 0;
+      }
+      return;
+    }
+
+    const step = dir === 'left' ? -1 : 1;
+
+    if (cell.kind === 'seg') {
+      const nextItem = this.settingsItem + step;
+      if (nextItem >= 0 && nextItem < cell.count) {
+        this.settingsItem = nextItem;
+        return;
+      }
+      // Di tepi grup segmented: jatuh ke lompatan kolom di bawah.
+    }
+
+    if (step === -1) {
+      if (this.settingsSide === 'left') {
+        this.enterSidebar(menuCount);
+      } else {
+        this.crossSettingsColumn('left');
+      }
+      return;
+    }
+
+    if (this.settingsSide === 'right') return; // tepi kanan: tetap
+    this.crossSettingsColumn('right');
+  }
+
+  /** Pindah kolom Pengaturan ke baris dengan posisi vertikal terdekat. */
+  private crossSettingsColumn(target: 'left' | 'right'): void {
+    const srcLen = SETTINGS_COLS[this.settingsSide].length;
+    const dstLen = SETTINGS_COLS[target].length;
+    const approx = Math.round((this.rowIndex * (dstLen - 1)) / Math.max(1, srcLen - 1));
+    this.settingsSide = target;
+    this.rowIndex = Math.max(0, Math.min(dstLen - 1, approx));
+    this.settingsItem = 0;
   }
 
   private moveRows(dir: Dir, menuCount: number): void {

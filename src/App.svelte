@@ -231,7 +231,9 @@
       focusManager.setConfig({
         topbarCount,
         heroRows: [],
-        rowCounts: [6, 6, 2, 4, 2, 3, 4],
+        // Pengaturan: 7 baris kolom kiri (tiap baris = 1 target fokus;
+        // navigasi 2 kolom ditangani moveSettings di focusManager).
+        rowCounts: [1, 1, 1, 1, 1, 1, 1],
         playerBarCount: 9,
         sidebarMenuCount: menuItems.length
       });
@@ -704,10 +706,11 @@
         {#if focusManager.activeMenu === 'settings'}
           <SettingsStage
             bind:this={settingsStageRef}
+            focusedSide={focusManager.settingsSide}
             focusedRow={focusManager.rowIndex}
-            focusedCol={focusManager.colIndex}
+            focusedItem={focusManager.settingsItem}
             active={focusManager.zone === 'rows'}
-            onFocusCell={(r, c) => focusManager.focusRowCard(r, c)}
+            onFocusCell={(side, r, i) => focusManager.focusSettingsCell(side, r, i)}
             onNotify={notify}
           />
         {:else if activeQuizItem}

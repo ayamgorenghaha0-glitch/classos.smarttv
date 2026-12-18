@@ -16,13 +16,21 @@
   } from '../settings.svelte';
 
   interface Props {
+    focusedSide: 'left' | 'right';
     focusedRow: number;
-    focusedCol: number;
+    focusedItem: number;
     active: boolean;
-    onFocusCell: (row: number, col: number) => void;
+    onFocusCell: (side: 'left' | 'right', row: number, item?: number) => void;
     onNotify: (message: string) => void;
   }
-  let { focusedRow, focusedCol, active, onFocusCell, onNotify }: Props = $props();
+  let { focusedSide, focusedRow, focusedItem, active, onFocusCell, onNotify }: Props = $props();
+
+  /** True bila sel (side,row[,item]) sedang fokus D-Pad. */
+  const isFocused = (side: 'left' | 'right', row: number, item?: number): boolean =>
+    active &&
+    focusedSide === side &&
+    focusedRow === row &&
+    (item === undefined || focusedItem === item);
 
   const limitLabel = $derived(LIMIT_OPTIONS.find((o) => o.id === settings.dailyLimit)?.label ?? '');
   const qualityLabel = $derived(QUALITY_OPTIONS.find((o) => o.id === settings.quality)?.label ?? '');
@@ -93,40 +101,40 @@
 
   export function activateCurrent(): void {
     if (!active) return;
-    if (focusedRow === 0) {
-      if (focusedCol < 3) pickProfile(PROFILES[focusedCol].id);
-      else if (focusedCol === 3) stepAudioRes(-1);
-      else stepAudioRes(1);
-    } else if (focusedRow === 1) {
-      if (focusedCol === 0) stepLimit(-1);
-      else if (focusedCol === 1 || focusedCol === 2) stepLimit(1);
-      else if (focusedCol === 3) stepAudioOut(-1);
-      else stepAudioOut(1);
-    } else if (focusedRow === 2) {
-      if (focusedCol === 0) {
+    if (focusedSide === 'left') {
+      if (focusedRow === 0) {
+        const p = PROFILES[focusedItem];
+        if (p) pickProfile(p.id);
+      } else if (focusedRow === 1) {
+        stepLimit(1);
+      } else if (focusedRow === 2) {
         settings.toggleFilter();
         onNotify(`Filter Anak: ${settings.contentFilter ? 'Aktif' : 'Nonaktif'}`);
-      } else {
-        settings.toggleNavSound();
-        onNotify(`Suara Navigasi: ${settings.navSound ? 'Aktif' : 'Nonaktif'}`);
-      }
-    } else if (focusedRow === 3) {
-      if (focusedCol === 0) stepQuality(-1);
-      else if (focusedCol === 1 || focusedCol === 2) stepQuality(1);
-      else testConnection();
-    } else if (focusedRow === 4) {
-      if (focusedCol === 0) {
+      } else if (focusedRow === 3) {
+        stepQuality(1);
+      } else if (focusedRow === 4) {
         settings.toggleAutoplay();
         onNotify(`Putar Otomatis: ${settings.autoplay ? 'Aktif' : 'Nonaktif'}`);
-      } else {
-        onNotify('ClassOS™ Family v1.0.0-VIDAA');
+      } else if (focusedRow === 5) {
+        const opt = FONT_STYLE_OPTIONS[focusedItem];
+        if (opt) pickFontStyle(opt.id);
+      } else if (focusedRow === 6) {
+        const opt = FONT_SIZE_OPTIONS[focusedItem];
+        if (opt) pickFontSize(opt.id);
       }
-    } else if (focusedRow === 5) {
-      const opt = FONT_STYLE_OPTIONS[focusedCol];
-      if (opt) pickFontStyle(opt.id);
-    } else if (focusedRow === 6) {
-      const opt = FONT_SIZE_OPTIONS[focusedCol];
-      if (opt) pickFontSize(opt.id);
+    } else {
+      if (focusedRow === 0) {
+        stepAudioRes(1);
+      } else if (focusedRow === 1) {
+        stepAudioOut(1);
+      } else if (focusedRow === 2) {
+        settings.toggleNavSound();
+        onNotify(`Suara Navigasi: ${settings.navSound ? 'Aktif' : 'Nonaktif'}`);
+      } else if (focusedRow === 3) {
+        testConnection();
+      } else if (focusedRow === 4) {
+        onNotify('ClassOS™ Family v1.0.0-VIDAA · 1920x1080');
+      }
     }
   }
 
@@ -156,9 +164,9 @@
             class="chip"
             class:selected={settings.profile === p.id}
             class:add={p.id === 'add'}
-            class:focused={active && focusedRow === 0 && focusedCol === i}
+            class:focused={isFocused('left', 0, i)}
             onclick={() => pickProfile(p.id)}
-            onmouseenter={() => onFocusCell(0, i)}
+            onmouseenter={() => onFocusCell('left', 0, i)}
           >
             {#if p.id !== 'add'}
               <span class="avatar">{p.initial}</span>
@@ -171,35 +179,44 @@
         {/each}
       </div>
 
-      <div class="cycle-row" class:row-lit={active && focusedRow === 1 && focusedCol < 3}>
+      <div
+        class="cycle-row"
+        class:focused={isFocused('left', 1)}
+        role="button"
+        tabindex="-1"
+        onkeydown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            (e.currentTarget as HTMLElement).click();
+          }
+        }}
+        onclick={() => stepLimit(1)}
+        onmouseenter={() => onFocusCell('left', 1)}
+      >
         <span class="label">Batas Waktu Belajar</span>
         <div class="stepper">
           <button
             type="button"
+            tabindex="-1"
             class="step-arrow"
-            class:focused={active && focusedRow === 1 && focusedCol === 0}
             aria-label="Kurangi batas waktu"
-            onclick={() => stepLimit(-1)}
-            onmouseenter={() => onFocusCell(1, 0)}
+            onclick={(e) => {
+              e.stopPropagation();
+              stepLimit(-1);
+            }}
           >
             ◀
           </button>
+          <span class="step-val">{limitLabel}</span>
           <button
             type="button"
-            class="step-val"
-            class:focused={active && focusedRow === 1 && focusedCol === 1}
-            onclick={() => stepLimit(1)}
-            onmouseenter={() => onFocusCell(1, 1)}
-          >
-            {limitLabel}
-          </button>
-          <button
-            type="button"
+            tabindex="-1"
             class="step-arrow"
-            class:focused={active && focusedRow === 1 && focusedCol === 2}
             aria-label="Tambah batas waktu"
-            onclick={() => stepLimit(1)}
-            onmouseenter={() => onFocusCell(1, 2)}
+            onclick={(e) => {
+              e.stopPropagation();
+              stepLimit(1);
+            }}
           >
             ▶
           </button>
@@ -209,9 +226,9 @@
       <button
         type="button"
         class="row"
-        class:focused={active && focusedRow === 2 && focusedCol === 0}
+        class:focused={isFocused('left', 2)}
         onclick={() => settings.toggleFilter()}
-        onmouseenter={() => onFocusCell(2, 0)}
+        onmouseenter={() => onFocusCell('left', 2)}
       >
         <span class="label">Filter Konten Usia Anak</span>
         <span class="val">
@@ -222,35 +239,44 @@
 
       <h2 class="sub-h2">Tampilan &amp; Pemutaran</h2>
 
-      <div class="cycle-row" class:row-lit={active && focusedRow === 3 && focusedCol < 3}>
+      <div
+        class="cycle-row"
+        class:focused={isFocused('left', 3)}
+        role="button"
+        tabindex="-1"
+        onkeydown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            (e.currentTarget as HTMLElement).click();
+          }
+        }}
+        onclick={() => stepQuality(1)}
+        onmouseenter={() => onFocusCell('left', 3)}
+      >
         <span class="label">Kualitas Visual &amp; Sampul</span>
         <div class="stepper">
           <button
             type="button"
+            tabindex="-1"
             class="step-arrow"
-            class:focused={active && focusedRow === 3 && focusedCol === 0}
             aria-label="Kualitas sebelumnya"
-            onclick={() => stepQuality(-1)}
-            onmouseenter={() => onFocusCell(3, 0)}
+            onclick={(e) => {
+              e.stopPropagation();
+              stepQuality(-1);
+            }}
           >
             ◀
           </button>
+          <span class="step-val">{qualityLabel}</span>
           <button
             type="button"
-            class="step-val"
-            class:focused={active && focusedRow === 3 && focusedCol === 1}
-            onclick={() => stepQuality(1)}
-            onmouseenter={() => onFocusCell(3, 1)}
-          >
-            {qualityLabel}
-          </button>
-          <button
-            type="button"
+            tabindex="-1"
             class="step-arrow"
-            class:focused={active && focusedRow === 3 && focusedCol === 2}
             aria-label="Kualitas berikutnya"
-            onclick={() => stepQuality(1)}
-            onmouseenter={() => onFocusCell(3, 2)}
+            onclick={(e) => {
+              e.stopPropagation();
+              stepQuality(1);
+            }}
           >
             ▶
           </button>
@@ -260,9 +286,9 @@
       <button
         type="button"
         class="row"
-        class:focused={active && focusedRow === 4 && focusedCol === 0}
+        class:focused={isFocused('left', 4)}
         onclick={() => settings.toggleAutoplay()}
-        onmouseenter={() => onFocusCell(4, 0)}
+        onmouseenter={() => onFocusCell('left', 4)}
       >
         <span class="label">Putar Otomatis Antrean Berikutnya</span>
         <span class="val">
@@ -271,7 +297,7 @@
         </span>
       </button>
 
-      <div class="font-block" class:row-lit={active && focusedRow === 5}>
+      <div class="font-block" class:row-lit={isFocused('left', 5)}>
         <span class="label">Gaya Font</span>
         <div class="font-opts three">
           {#each FONT_STYLE_OPTIONS as opt, i (opt.id)}
@@ -279,10 +305,10 @@
               type="button"
               class="font-chip"
               class:selected={settings.fontStyle === opt.id}
-              class:focused={active && focusedRow === 5 && focusedCol === i}
+              class:focused={isFocused('left', 5, i)}
               style:font-family={opt.family}
               onclick={() => pickFontStyle(opt.id)}
-              onmouseenter={() => onFocusCell(5, i)}
+              onmouseenter={() => onFocusCell('left', 5, i)}
             >
               {opt.label}
             </button>
@@ -290,7 +316,7 @@
         </div>
       </div>
 
-      <div class="font-block" class:row-lit={active && focusedRow === 6}>
+      <div class="font-block" class:row-lit={isFocused('left', 6)}>
         <span class="label">Ukuran</span>
         <div class="font-opts four">
           {#each FONT_SIZE_OPTIONS as opt, i (opt.id)}
@@ -298,10 +324,10 @@
               type="button"
               class="font-chip"
               class:selected={settings.fontSize === opt.id}
-              class:focused={active && focusedRow === 6 && focusedCol === i}
+              class:focused={isFocused('left', 6, i)}
               style:font-size={`${0.875 * opt.scale}rem`}
               onclick={() => pickFontSize(opt.id)}
-              onmouseenter={() => onFocusCell(6, i)}
+              onmouseenter={() => onFocusCell('left', 6, i)}
             >
               {opt.label}
             </button>
@@ -319,70 +345,88 @@
     <div class="panel">
       <h2>Pengaturan Audio Smart TV</h2>
 
-      <div class="cycle-row" class:row-lit={active && focusedRow === 0 && focusedCol >= 3}>
+      <div
+        class="cycle-row"
+        class:focused={isFocused('right', 0)}
+        role="button"
+        tabindex="-1"
+        onkeydown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            (e.currentTarget as HTMLElement).click();
+          }
+        }}
+        onclick={() => stepAudioRes(1)}
+        onmouseenter={() => onFocusCell('right', 0)}
+      >
         <span class="label">Resolusi Audio</span>
         <div class="stepper">
           <button
             type="button"
+            tabindex="-1"
             class="step-arrow"
-            class:focused={active && focusedRow === 0 && focusedCol === 3}
             aria-label="Resolusi audio sebelumnya"
-            onclick={() => stepAudioRes(-1)}
-            onmouseenter={() => onFocusCell(0, 3)}
+            onclick={(e) => {
+              e.stopPropagation();
+              stepAudioRes(-1);
+            }}
           >
             ◀
           </button>
+          <span class="step-val wide">{audioResLabel}</span>
           <button
             type="button"
-            class="step-val wide"
-            class:focused={active && focusedRow === 0 && focusedCol === 4}
-            onclick={() => stepAudioRes(1)}
-            onmouseenter={() => onFocusCell(0, 4)}
-          >
-            {audioResLabel}
-          </button>
-          <button
-            type="button"
+            tabindex="-1"
             class="step-arrow"
-            class:focused={active && focusedRow === 0 && focusedCol === 5}
             aria-label="Resolusi audio berikutnya"
-            onclick={() => stepAudioRes(1)}
-            onmouseenter={() => onFocusCell(0, 5)}
+            onclick={(e) => {
+              e.stopPropagation();
+              stepAudioRes(1);
+            }}
           >
             ▶
           </button>
         </div>
       </div>
 
-      <div class="cycle-row" class:row-lit={active && focusedRow === 1 && focusedCol >= 3}>
+      <div
+        class="cycle-row"
+        class:focused={isFocused('right', 1)}
+        role="button"
+        tabindex="-1"
+        onkeydown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            (e.currentTarget as HTMLElement).click();
+          }
+        }}
+        onclick={() => stepAudioOut(1)}
+        onmouseenter={() => onFocusCell('right', 1)}
+      >
         <span class="label">Output Audio</span>
         <div class="stepper">
           <button
             type="button"
+            tabindex="-1"
             class="step-arrow"
-            class:focused={active && focusedRow === 1 && focusedCol === 3}
             aria-label="Output audio sebelumnya"
-            onclick={() => stepAudioOut(-1)}
-            onmouseenter={() => onFocusCell(1, 3)}
+            onclick={(e) => {
+              e.stopPropagation();
+              stepAudioOut(-1);
+            }}
           >
             ◀
           </button>
+          <span class="step-val wide">{audioOutLabel}</span>
           <button
             type="button"
-            class="step-val wide"
-            class:focused={active && focusedRow === 1 && focusedCol === 4}
-            onclick={() => stepAudioOut(1)}
-            onmouseenter={() => onFocusCell(1, 4)}
-          >
-            {audioOutLabel}
-          </button>
-          <button
-            type="button"
+            tabindex="-1"
             class="step-arrow"
-            class:focused={active && focusedRow === 1 && focusedCol === 5}
             aria-label="Output audio berikutnya"
-            onclick={() => stepAudioOut(1)}
-            onmouseenter={() => onFocusCell(1, 5)}
+            onclick={(e) => {
+              e.stopPropagation();
+              stepAudioOut(1);
+            }}
           >
             ▶
           </button>
@@ -392,9 +436,9 @@
       <button
         type="button"
         class="row"
-        class:focused={active && focusedRow === 2 && focusedCol === 1}
+        class:focused={isFocused('right', 2)}
         onclick={() => settings.toggleNavSound()}
-        onmouseenter={() => onFocusCell(2, 1)}
+        onmouseenter={() => onFocusCell('right', 2)}
       >
         <span class="label">Efek Suara Navigasi Remote</span>
         <span class="val">
@@ -413,9 +457,9 @@
       <button
         type="button"
         class="row action"
-        class:focused={active && focusedRow === 3 && focusedCol === 3}
+        class:focused={isFocused('right', 3)}
         onclick={testConnection}
-        onmouseenter={() => onFocusCell(3, 3)}
+        onmouseenter={() => onFocusCell('right', 3)}
       >
         <span class="label">{testing ? 'Menguji koneksi...' : 'Uji Koneksi'}</span>
         <span class="val">{testResult || 'Tekan OK'}</span>
@@ -424,9 +468,9 @@
       <button
         type="button"
         class="row action"
-        class:focused={active && focusedRow === 4 && focusedCol === 1}
+        class:focused={isFocused('right', 4)}
         onclick={() => onNotify('ClassOS™ Family v1.0.0-VIDAA · 1920x1080')}
-        onmouseenter={() => onFocusCell(4, 1)}
+        onmouseenter={() => onFocusCell('right', 4)}
       >
         <span class="label">Tentang ClassOS™ Family</span>
         <span class="val">v1.0.0-VIDAA <Icon name="chevRight" size={18} /></span>
@@ -570,12 +614,8 @@
     gap: 14px;
     background: rgba(255, 255, 255, 0.06);
     border: 2px solid transparent;
+    cursor: pointer;
     transition: transform 140ms ease-out, box-shadow 140ms ease-out, border-color 140ms ease-out;
-  }
-
-  .cycle-row.row-lit {
-    background: rgba(124, 58, 237, 0.16);
-    border-color: rgba(168, 85, 247, 0.45);
   }
 
   .row.action {
