@@ -1,10 +1,10 @@
-# Dependencies & Build Output
+
 node_modules/
 dist/
 dist-ssr/
 build/
 
-# File Lingkungan & Kredensial (Rahasia)
+
 .env
 .env.local
 .env.*.local
@@ -15,8 +15,10 @@ npm-debug.log*
 .vite/
 .cache/
 
-# File Sistem Operasi & Editor
+
 .DS_Store
 Thumbs.db
 .vscode/*
 !.vscode/extensions.json
+
+.
