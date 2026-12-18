@@ -1,0 +1,22 @@
+# Dependencies & Build Output
+node_modules/
+dist/
+dist-ssr/
+build/
+
+# File Lingkungan & Kredensial (Rahasia)
+.env
+.env.local
+.env.*.local
+
+# File Log & Cache
+*.log
+npm-debug.log*
+.vite/
+.cache/
+
+# File Sistem Operasi & Editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
