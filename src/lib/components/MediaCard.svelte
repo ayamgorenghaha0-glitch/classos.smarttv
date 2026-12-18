@@ -220,7 +220,7 @@
     align-items: center;
     gap: 6px;
     white-space: nowrap;
-    font-size: 12.5px;
+    font-size: 0.78125rem;
     font-weight: 800;
     letter-spacing: 0.1px;
     color: #f8fafc;
@@ -275,7 +275,7 @@
   }
 
   .playlist-pill .tick {
-    font-size: 12px;
+    font-size: 0.75rem;
     line-height: 1;
   }
 
@@ -286,7 +286,7 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    font-size: 12px;
+    font-size: 0.75rem;
     font-weight: 800;
     color: #ffffff;
     background: rgba(11, 16, 38, 0.9);
@@ -325,7 +325,7 @@
     line-clamp: 1;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    font-size: 16px;
+    font-size: 1rem;
     font-weight: 700;
     line-height: 1.3;
     color: var(--muted);

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import CategoryArt from './CategoryArt.svelte';
   import Icon from './Icon.svelte';
   import LyricsScroller from './LyricsScroller.svelte';
@@ -225,9 +225,6 @@
   const belajarTabsRow = $derived(
     belajarTab === 'quiz' ? (learnRevealed !== null ? 3 : 2) : 2
   );
-  /** Kolom baris pill Slide: 0..n-1 = pill, n = panah <, n+1 = panah >. */
-  const belajarSlideArrowPrevCol = $derived(belajarSteps.length);
-  const belajarSlideArrowNextCol = $derived(belajarSteps.length + 1);
   const belajarProjectSteps = $derived.by(() => {
     if (!item) return [];
     return [
@@ -239,6 +236,17 @@
 
   function selectBelajarTab(tab: BelajarTab): void {
     belajarTab = tab;
+    if (tab === 'slides' && mode === 'belajar') {
+      // Book Mode: fokus default mendarat di stage (baris 1).
+      void tick().then(() => onFocusCell(1, 0));
+    }
+  }
+
+  /** ArrowLeft/Right saat stage Slide fokus → ganti slide (dipanggil App sebelum focusManager). */
+  export function handleSlideHorizontal(dir: 'left' | 'right'): boolean {
+    if (mode !== 'belajar' || belajarTab !== 'slides' || overlayRow !== 1) return false;
+    belajarSlideMove(dir === 'left' ? -1 : 1);
+    return true;
   }
 
   function belajarSlideTo(idx: number): void {
@@ -295,8 +303,8 @@
       const optsLen = learnPlan.questions[learnQIdx]?.options.length ?? 2;
       onUpdateLayout(learnRevealed !== null ? [1, optsLen, 1, 4] : [1, optsLen, 4]);
     } else if (belajarTab === 'slides') {
-      // Baris 1 = pill slide + tombol < > dalam satu baris, baris 2 = tab utama.
-      onUpdateLayout([1, Math.max(1, belajarSteps.length + 2), 4]);
+      // Book Mode: baris 0 = × Tutup, baris 1 = stage, baris 2 = 4 tab bawah.
+      onUpdateLayout([1, 1, 4]);
     } else {
       onUpdateLayout([1, 1, 4]);
     }
@@ -588,11 +596,7 @@
         if (overlayRow === 1) pickQuizOption(overlayCol);
         else if (overlayRow === 2 && overlayCol === 0) nextBelajarQuiz();
       } else if (belajarTab === 'slides') {
-        if (overlayRow === 1) {
-          if (overlayCol === belajarSlideArrowPrevCol) belajarSlideMove(-1);
-          else if (overlayCol === belajarSlideArrowNextCol) belajarSlideMove(1);
-          else belajarSlideTo(overlayCol);
-        }
+        if (overlayRow === 1) belajarSlideMove(1);
       } else if (belajarTab === 'proyek') {
         launchBelajarProject();
       }
@@ -760,10 +764,16 @@
       </div>
     </div>
   {:else if mode === 'belajar' && item}
-    <div class="belajar-shell">
+    <div class="belajar-shell" class:stage-focus={belajarTab === 'slides' && overlayRow === 1}>
       <header class="belajar-head">
         <div class="belajar-titles">
-          <span class="belajar-eyebrow">STIKERNEWS · BELAJAR</span>
+          <span class="belajar-eyebrow">
+            {#if belajarTab === 'slides' && belajarStep}
+              SLIDE {simCursor + 1}/{belajarSteps.length} · {belajarStep.label}
+            {:else}
+              STIKERNEWS · BELAJAR
+            {/if}
+          </span>
           <h2>{item.title}</h2>
         </div>
         <button
@@ -774,7 +784,7 @@
           onmouseenter={() => onFocusCell(0, 0)}
           aria-label="Tutup modal Belajar"
         >
-          <Icon name="close" size={18} /> Tutup
+          × Tutup
         </button>
       </header>
 
@@ -885,63 +895,41 @@
               </button>
             {/if}
           {:else if belajarTab === 'slides'}
-            <div class="slide-canvas" style:background={item.theme.gradient}>
-              {#if coverSrc && !coverImgFailed}
-                <img class="slide-bg-img" src={coverSrc} alt="" aria-hidden="true" onerror={() => (coverImgFailed = true)} />
-                <div class="slide-bg-shade" aria-hidden="true"></div>
+            <div class="book-stage">
+              <div class="book-track" aria-live="polite">
+                {#each belajarSteps as step, i (step.label)}
+                  {@const offset = i - simCursor}
+                  {@const far = Math.abs(offset) > 1}
+                  <article
+                    class="book-card"
+                    class:is-active={offset === 0}
+                    class:is-prev={offset === -1}
+                    class:is-next={offset === 1}
+                    class:is-far={far}
+                    style:background={item.theme.gradient}
+                    aria-hidden={far}
+                  >
+                    <div class="slide-orb book-orb" aria-hidden="true">
+                      <Icon name={step.icon} size={120} strokeWidth={1.3} />
+                    </div>
+                    <div class="book-copy">
+                      <h3 class="belajar-h">{step.label}</h3>
+                      <p class="slide-hint">{step.hint}</p>
+                    </div>
+                    <div class="slide-progress" aria-hidden="true">
+                      <span
+                        class="slide-progress-fill"
+                        style:width={`${belajarSteps.length ? ((simCursor + 1) / belajarSteps.length) * 100 : 0}%`}
+                      ></span>
+                    </div>
+                  </article>
+                {/each}
+              </div>
+              {#if overlayRow === 1}
+                <span class="book-hint">
+                  <Icon name="dpad" size={18} strokeWidth={1.6} /> ← → Ganti Slide · ↓ Menu Tab · ↑ Tutup
+                </span>
               {/if}
-              <div class="slide-orb" aria-hidden="true">
-                {#if belajarStep}<Icon name={belajarStep.icon} size={96} strokeWidth={1.3} />{/if}
-              </div>
-              <div class="slide-copy">
-                <span class="slide-badge">SLIDE {simCursor + 1} / {belajarSteps.length}</span>
-                <h3 class="belajar-h">{belajarStep?.label}</h3>
-                <p class="slide-hint">{belajarStep?.hint}</p>
-              </div>
-              <div class="slide-progress" aria-hidden="true">
-                <span
-                  class="slide-progress-fill"
-                  style:width={`${belajarSteps.length ? ((simCursor + 1) / belajarSteps.length) * 100 : 0}%`}
-                ></span>
-              </div>
-            </div>
-            <div class="slide-pills" aria-label="Pilih slide">
-              {#each belajarSteps as step, i (step.label)}
-                <button
-                  type="button"
-                  class="slide-pill"
-                  class:selected={i === simCursor}
-                  class:focused={overlayRow === 1 && overlayCol === i}
-                  onclick={() => belajarSlideTo(i)}
-                  onmouseenter={() => onFocusCell(1, i)}
-                  aria-label={`Slide ${i + 1}: ${step.label}`}
-                  aria-current={i === simCursor ? 'true' : undefined}
-                >
-                  {i + 1}. {step.label}
-                </button>
-              {/each}
-              <button
-                type="button"
-                class="slide-pill-arrow"
-                class:focused={overlayRow === 1 && overlayCol === belajarSlideArrowPrevCol}
-                class:dim={simCursor === 0}
-                onclick={() => belajarSlideMove(-1)}
-                onmouseenter={() => onFocusCell(1, belajarSlideArrowPrevCol)}
-                aria-label="Slide sebelumnya"
-              >
-                <Icon name="chevLeft" size={22} />
-              </button>
-              <button
-                type="button"
-                class="slide-pill-arrow"
-                class:focused={overlayRow === 1 && overlayCol === belajarSlideArrowNextCol}
-                class:dim={simCursor >= belajarSteps.length - 1}
-                onclick={() => belajarSlideMove(1)}
-                onmouseenter={() => onFocusCell(1, belajarSlideArrowNextCol)}
-                aria-label="Slide berikutnya"
-              >
-                <Icon name="chevRight" size={22} />
-              </button>
             </div>
           {:else}
             <div class="belajar-box belajar-project-box">
@@ -1499,7 +1487,7 @@
     align-items: center;
     justify-content: center;
     gap: 10px;
-    font-size: 17px;
+    font-size: 1.0625rem;
     font-weight: 700;
     transition: transform 140ms ease-out, box-shadow 140ms ease-out;
   }
@@ -1551,12 +1539,12 @@
   }
 
   .exit-box h2 {
-    font-size: 30px;
+    font-size: 1.875rem;
     font-weight: 800;
   }
 
   .exit-box p {
-    font-size: 18px;
+    font-size: 1.125rem;
     color: var(--muted);
   }
 
@@ -1615,7 +1603,7 @@
     border-radius: 6px;
     display: inline-flex;
     align-items: center;
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 800;
     color: #090e26;
     background: var(--gold);
@@ -1627,7 +1615,7 @@
     border-radius: 999px;
     display: inline-flex;
     align-items: center;
-    font-size: 14px;
+    font-size: 0.875rem;
     font-weight: 800;
     color: #ffffff;
     background: linear-gradient(90deg, var(--violet), var(--violet-2));
@@ -1640,7 +1628,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 700;
     color: var(--text);
     background: rgba(18, 25, 61, 0.85);
@@ -1648,19 +1636,19 @@
   }
 
   .detail-body h2 {
-    font-size: 46px;
+    font-size: 2.875rem;
     font-weight: 800;
     line-height: 1.12;
   }
 
   .detail-desc {
-    font-size: 22px;
+    font-size: 1.375rem;
     line-height: 1.45;
     color: rgba(243, 245, 255, 0.88);
   }
 
   .detail-meta {
-    font-size: 17px;
+    font-size: 1.0625rem;
     font-weight: 700;
     color: var(--gold);
   }
@@ -1709,14 +1697,14 @@
   }
 
   .belajar-eyebrow {
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 800;
     letter-spacing: 2px;
     color: #f59e0b;
   }
 
   .belajar-titles h2 {
-    font-size: 32px;
+    font-size: 2rem;
     font-weight: 800;
     line-height: 1.15;
     white-space: nowrap;
@@ -1750,21 +1738,6 @@
     background: linear-gradient(180deg, rgba(10, 14, 35, 0.35) 0%, rgba(10, 14, 35, 0.72) 78%);
   }
   .belajar-card-top { position: relative; z-index: 1; }
-  .slide-bg-img {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  .slide-bg-shade {
-    position: absolute;
-    inset: 0;
-    background: rgba(10, 14, 35, 0.72);
-  }
-  .slide-canvas > .slide-orb,
-  .slide-canvas > .slide-copy,
-  .slide-canvas > .slide-progress { position: relative; z-index: 1; }
 
   .belajar-card {
     position: relative;
@@ -1789,14 +1762,14 @@
   }
 
   .belajar-card-count {
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 800;
     letter-spacing: 1.6px;
     color: #f59e0b;
   }
 
   .belajar-card-q {
-    font-size: 27px;
+    font-size: 1.6875rem;
     font-weight: 800;
     line-height: 1.3;
     color: #ffffff;
@@ -1839,13 +1812,13 @@
   }
 
   .belajar-box p {
-    font-size: 19px;
+    font-size: 1.1875rem;
     line-height: 1.5;
     color: rgba(243, 245, 255, 0.92);
   }
 
   .belajar-box-label {
-    font-size: 12px;
+    font-size: 0.75rem;
     font-weight: 800;
     letter-spacing: 1.8px;
     color: #f59e0b;
@@ -1867,71 +1840,115 @@
     display: none;
   }
 
-  .slide-canvas {
-    position: relative;
+  /* Book Mode 1:1 carousel */
+  .book-stage {
     flex: 1;
     min-height: 0;
-    width: 100%;
-    border-radius: 24px;
-    padding: 40px 48px 52px;
-    display: grid;
-    grid-template-columns: auto 1fr;
+    display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 44px;
+    gap: 10px;
+  }
+
+  .book-track {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+  }
+
+  .book-card {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    height: 64vh;
+    max-height: 560px;
+    aspect-ratio: 1 / 1;
+    width: auto;
+    border-radius: 28px;
+    padding: 32px 36px 40px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
     overflow: hidden;
     color: #ffffff;
     border: 2px solid rgba(255, 255, 255, 0.22);
-    box-shadow: 0 18px 48px rgba(4, 7, 22, 0.45);
+    box-shadow: 0 16px 40px rgba(4, 7, 22, 0.45);
+    transform: translate3d(-50%, -50%, 0) scale(0.7);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease-out, box-shadow 220ms ease;
+    will-change: transform, opacity;
   }
 
-  /* W9: tombol < > menempel di kanan pill terakhir dalam satu baris pill. */
-  .slide-pill-arrow {
-    width: 44px;
-    height: 44px;
-    border-radius: 999px;
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-    color: #ffffff;
-    background: rgba(11, 16, 38, 0.55);
-    border: 2px solid rgba(255, 255, 255, 0.45);
-    transition: transform 140ms ease-out, box-shadow 140ms ease-out, background-color 140ms ease-out, opacity 140ms ease-out;
+  .book-card.is-prev {
+    transform: translate3d(calc(-50% - 82%), -50%, 0) scale(0.82);
+    opacity: 0.35;
   }
 
-  .slide-pill-arrow.dim { opacity: 0.35; }
-
-  .slide-pill-arrow.focused {
-    transform: scale(1.08);
-    background: #6366f1;
-    border-color: #ffffff;
-    box-shadow: 0 0 0 3px #6366f1, 0 0 18px rgba(99, 102, 241, 0.7);
+  .book-card.is-next {
+    transform: translate3d(calc(-50% + 82%), -50%, 0) scale(0.82);
+    opacity: 0.35;
   }
 
-  .slide-copy {
+  .book-card.is-active {
+    transform: translate3d(-50%, -50%, 0) scale(0.97);
+    opacity: 1;
+    z-index: 3;
+  }
+
+  .book-stage .book-card.is-active {
+    box-shadow: 0 16px 40px rgba(4, 7, 22, 0.45);
+  }
+
+  .belajar-shell.stage-focus .book-card.is-active {
+    transform: translate3d(-50%, -50%, 0) scale(1);
+    box-shadow: 0 0 0 4px var(--violet-light), 0 0 34px rgba(168, 85, 247, 0.65);
+  }
+
+  .book-copy {
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    gap: 16px;
+    align-items: center;
+    gap: 12px;
+    text-align: center;
     min-width: 0;
   }
 
-  .slide-copy .belajar-h {
-    font-size: 44px;
+  .book-copy .belajar-h {
+    font-size: 2.125rem;
     line-height: 1.15;
   }
 
-  .slide-badge {
-    height: 38px;
-    padding: 0 18px;
-    border-radius: 999px;
+  .book-copy .slide-hint {
+    font-size: 1.25rem;
+    line-height: 1.4;
+    max-width: 420px;
+  }
+
+  .book-orb {
+    width: 150px;
+    height: 150px;
+  }
+
+  .book-hint {
     display: inline-flex;
     align-items: center;
-    font-size: 16px;
-    font-weight: 800;
-    letter-spacing: 1.2px;
-    color: #fef3c7;
-    background: rgba(11, 16, 38, 0.55);
-    border: 1px solid rgba(245, 158, 11, 0.65);
+    gap: 8px;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+
+  .belajar-tabs {
+    transition: opacity 220ms ease-out;
+  }
+
+  .belajar-shell.stage-focus .belajar-tabs {
+    opacity: 0.72;
   }
 
   .slide-progress {
@@ -1951,44 +1968,6 @@
     transition: width 240ms ease-out;
   }
 
-  .slide-pills {
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    flex-wrap: nowrap;
-    gap: 8px;
-    width: 100%;
-    min-width: 0;
-  }
-
-  .slide-pill {
-    height: 44px;
-    padding: 0 18px;
-    border-radius: 999px;
-    display: inline-flex;
-    align-items: center;
-    font-size: 16px;
-    font-weight: 700;
-    white-space: nowrap;
-    color: var(--muted);
-    background: rgba(19, 27, 58, 0.9);
-    border: 2px solid rgba(255, 255, 255, 0.16);
-    transition: transform 140ms ease-out, box-shadow 140ms ease-out, background-color 140ms ease-out, color 140ms ease-out;
-  }
-
-  .slide-pill.selected {
-    color: #ffffff;
-    background: linear-gradient(90deg, #6366f1, #7c3aed);
-    border-color: rgba(255, 255, 255, 0.4);
-  }
-
-  .slide-pill.focused {
-    transform: scale(1.06);
-    color: #ffffff;
-    border-color: #6366f1;
-    box-shadow: 0 0 0 3px #6366f1, 0 0 18px rgba(99, 102, 241, 0.65);
-  }
-
   .belajar-stepper {
     display: flex;
     align-items: center;
@@ -1998,7 +1977,7 @@
   }
 
   .bstep-count {
-    font-size: 20px;
+    font-size: 1.25rem;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
     color: #ffffff;
@@ -2056,7 +2035,7 @@
     align-items: center;
     justify-content: center;
     text-align: center;
-    font-size: 19px;
+    font-size: 1.1875rem;
     font-weight: 800;
     letter-spacing: 0.3px;
     color: var(--muted);
@@ -2079,7 +2058,7 @@
   }
 
   .belajar-h {
-    font-size: 36px;
+    font-size: 2.25rem;
     font-weight: 800;
     line-height: 1.25;
     max-width: 1100px;
@@ -2095,7 +2074,7 @@
   }
 
   .answer-label {
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 800;
     letter-spacing: 1.2px;
     text-transform: uppercase;
@@ -2104,7 +2083,7 @@
 
   .answer-box p {
     margin-top: 8px;
-    font-size: 26px;
+    font-size: 1.625rem;
     font-weight: 700;
     color: #ffffff;
     line-height: 1.4;
@@ -2124,7 +2103,7 @@
   }
 
   .slide-hint {
-    font-size: 23px;
+    font-size: 1.4375rem;
     line-height: 1.45;
     color: rgba(243, 245, 255, 0.9);
     max-width: 900px;
@@ -2155,7 +2134,7 @@
     border-radius: 50%;
     display: grid;
     place-items: center;
-    font-size: 17px;
+    font-size: 1.0625rem;
     font-weight: 800;
     color: #090e26;
     background: #f59e0b;
@@ -2163,7 +2142,7 @@
   }
 
   .project-steps p {
-    font-size: 20px;
+    font-size: 1.25rem;
     line-height: 1.4;
     color: rgba(243, 245, 255, 0.92);
   }
@@ -2201,7 +2180,7 @@
   }
 
   .o-title h2 {
-    font-size: 30px;
+    font-size: 1.875rem;
     font-weight: 800;
     color: var(--text);
   }
@@ -2210,7 +2189,7 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    font-size: 16px;
+    font-size: 1rem;
     font-weight: 600;
     color: var(--muted);
   }
@@ -2246,13 +2225,13 @@
   }
 
   .sim-copy strong {
-    font-size: 42px;
+    font-size: 2.625rem;
     font-weight: 800;
     line-height: 1.1;
   }
 
   .sim-copy p {
-    font-size: 21px;
+    font-size: 1.3125rem;
     line-height: 1.45;
     color: rgba(243, 245, 255, 0.9);
   }
@@ -2285,7 +2264,7 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    font-size: 15px;
+    font-size: 0.9375rem;
     font-weight: 700;
     color: var(--muted);
     background: rgba(255, 255, 255, 0.06);
@@ -2321,7 +2300,7 @@
     border-radius: 999px;
     display: inline-flex;
     align-items: center;
-    font-size: 14px;
+    font-size: 0.875rem;
     font-weight: 700;
     color: var(--muted);
     background: rgba(255, 255, 255, 0.07);
@@ -2374,7 +2353,7 @@
   }
 
   .lv-copy h3 {
-    font-size: 36px;
+    font-size: 2.25rem;
     font-weight: 800;
   }
 
@@ -2391,7 +2370,7 @@
   }
 
   .subtitle-box p {
-    font-size: 24px;
+    font-size: 1.5rem;
     line-height: 1.5;
     color: var(--text);
   }
@@ -2404,7 +2383,7 @@
   }
 
   .learn-quiz h3 {
-    font-size: 34px;
+    font-size: 2.125rem;
     font-weight: 800;
     line-height: 1.25;
   }
@@ -2450,7 +2429,7 @@
     border-radius: 10px;
     display: grid;
     place-items: center;
-    font-size: 20px;
+    font-size: 1.25rem;
     font-weight: 800;
     color: #090e26;
     background: var(--gold);
@@ -2458,7 +2437,7 @@
   }
 
   .qtext {
-    font-size: 21px;
+    font-size: 1.3125rem;
     font-weight: 700;
   }
 
@@ -2482,12 +2461,12 @@
   }
 
   .learn-done h3 {
-    font-size: 36px;
+    font-size: 2.25rem;
     font-weight: 800;
   }
 
   .score-line {
-    font-size: 22px;
+    font-size: 1.375rem;
     font-weight: 700;
     color: var(--gold);
   }
@@ -2505,7 +2484,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    font-size: 19px;
+    font-size: 1.1875rem;
     color: var(--text);
   }
 
@@ -2550,6 +2529,9 @@
     position: absolute;
     left: 20px;
     bottom: 20px;
+    background: rgba(6, 9, 26, 0.72);
+    border-color: rgba(255, 255, 255, 0.28);
+    backdrop-filter: blur(6px);
   }
 
   .eq-bars {
@@ -2605,7 +2587,7 @@
   }
 
   .p-titles h2 {
-    font-size: 36px;
+    font-size: 2.25rem;
     font-weight: 800;
     line-height: 1.15;
     display: -webkit-box;
@@ -2617,7 +2599,7 @@
 
   .p-titles p {
     margin-top: 6px;
-    font-size: 18px;
+    font-size: 1.125rem;
     color: var(--muted);
   }
 
@@ -2637,16 +2619,22 @@
   .karaoke-box {
     flex: 1;
     min-height: 0;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
     display: flex;
-    align-items: center;
+    scrollbar-width: none;
+  }
+
+  .karaoke-box::-webkit-scrollbar {
+    display: none;
   }
 
   .karaoke-text {
-    font-size: 24px;
+    font-size: 1.5rem;
     line-height: 1.5;
     font-weight: 600;
     color: rgba(203, 213, 240, 0.45);
+    margin-block: auto;
   }
 
   .karaoke-text span.passed {
@@ -2668,7 +2656,7 @@
     height: 40px;
     padding: 0 18px;
     border-radius: 999px;
-    font-size: 15px;
+    font-size: 0.9375rem;
     font-weight: 700;
     color: var(--muted);
     background: rgba(255, 255, 255, 0.08);
@@ -2682,7 +2670,7 @@
 
   .mbtn.focused {
     border-color: var(--focus);
-    box-shadow: 0 0 0 2px var(--focus);
+    box-shadow: 0 0 0 3px var(--focus);
   }
 
   .mbtn.belajar-mbtn {
@@ -2710,6 +2698,7 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
+    margin-top: 12px;
   }
 
   .seekbar {
@@ -2717,7 +2706,7 @@
     grid-template-columns: 52px 1fr 52px;
     gap: 12px;
     align-items: center;
-    font-size: 15px;
+    font-size: 0.9375rem;
     font-weight: 700;
     color: var(--muted);
     font-variant-numeric: tabular-nums;
@@ -2782,7 +2771,7 @@
     border-radius: 14px;
     display: grid;
     place-items: center;
-    font-size: 28px;
+    font-size: 1.75rem;
     flex-shrink: 0;
     background: rgba(225, 29, 72, 0.25);
     border: 2px solid rgba(251, 113, 133, 0.6);
@@ -2794,14 +2783,14 @@
   }
 
   .rm-titles h3 {
-    font-size: 28px;
+    font-size: 1.75rem;
     font-weight: 800;
     color: var(--text);
   }
 
   .rm-titles p {
     margin-top: 4px;
-    font-size: 15px;
+    font-size: 0.9375rem;
     font-weight: 600;
     color: var(--muted);
   }
@@ -2850,7 +2839,7 @@
   }
 
   .rm-label {
-    font-size: 16px;
+    font-size: 1rem;
     font-weight: 700;
     color: var(--muted);
     flex-shrink: 0;
@@ -2861,7 +2850,7 @@
     align-items: center;
     gap: 10px;
     min-width: 0;
-    font-size: 18px;
+    font-size: 1.125rem;
     font-weight: 800;
     color: var(--text);
   }
@@ -2875,7 +2864,7 @@
   .rm-submit {
     height: 58px;
     border-radius: 14px;
-    font-size: 20px;
+    font-size: 1.25rem;
     font-weight: 800;
     color: #ffffff;
     background: linear-gradient(90deg, #e11d48, #fb7185);
@@ -2890,7 +2879,7 @@
     padding: 20px 22px;
     border-radius: 14px;
     color: var(--text);
-    font-size: 18px;
+    font-size: 1.125rem;
     font-weight: 700;
     background: rgba(34, 197, 94, 0.16);
     border: 2px solid rgba(74, 222, 128, 0.55);

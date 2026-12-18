@@ -298,7 +298,7 @@
     align-items: center;
   }
   .mtitle {
-    font-size: 30px;
+    font-size: 1.875rem;
     font-weight: 800;
     display: inline-flex;
     align-items: center;
@@ -315,7 +315,7 @@
     border-radius: 999px;
     display: inline-flex;
     align-items: center;
-    font-size: 16px;
+    font-size: 1rem;
     font-weight: 700;
     color: #dfe3ff;
     background: rgba(255, 255, 255, 0.07);
@@ -395,7 +395,7 @@
     border-radius: 999px;
     display: inline-flex;
     align-items: center;
-    font-size: 16px;
+    font-size: 1rem;
     font-weight: 800;
     background: rgba(8, 13, 36, 0.65);
     border: 2px solid rgba(255, 255, 255, 0.4);
@@ -415,14 +415,14 @@
     align-items: center;
     grid-column-gap: 8px;
     justify-self: start;
-    font-size: 16px;
+    font-size: 1rem;
     font-weight: 800;
     color: var(--gold);
     background: rgba(8, 13, 36, 0.55);
     border: 2px solid var(--gold);
   }
   .vtitle {
-    font-size: 38px;
+    font-size: 2.375rem;
     font-weight: 800;
     line-height: 1.15;
   }
@@ -442,7 +442,7 @@
     margin-top: 4px;
   }
   .subtitle {
-    font-size: 24px;
+    font-size: 1.5rem;
     font-weight: 600;
     line-height: 1.5;
     min-height: 108px;
@@ -457,7 +457,7 @@
   .vmeta {
     display: flex;
     gap: 18px;
-    font-size: 16px;
+    font-size: 1rem;
     font-weight: 700;
     color: var(--muted);
   }
@@ -486,7 +486,7 @@
     border-radius: 999px;
     display: inline-flex;
     align-items: center;
-    font-size: 17px;
+    font-size: 1.0625rem;
     font-weight: 800;
     letter-spacing: 0.5px;
     color: var(--gold);
@@ -507,7 +507,7 @@
     transition: width 240ms ease-out;
   }
   .qtext {
-    font-size: 34px;
+    font-size: 2.125rem;
     font-weight: 800;
     line-height: 1.25;
   }
@@ -536,14 +536,14 @@
     border-radius: 12px;
     display: grid;
     place-items: center;
-    font-size: 20px;
+    font-size: 1.25rem;
     font-weight: 800;
     color: #1e1b4b;
     background: var(--gold);
     flex-shrink: 0;
   }
   .otext {
-    font-size: 23px;
+    font-size: 1.4375rem;
     font-weight: 700;
     line-height: 1.25;
   }
@@ -573,7 +573,7 @@
     border-radius: 999px;
     display: inline-flex;
     align-items: center;
-    font-size: 19px;
+    font-size: 1.1875rem;
     font-weight: 800;
     color: #fecdd3;
     background: rgba(159, 18, 57, 0.45);
@@ -588,7 +588,7 @@
     display: inline-flex;
     align-items: center;
     grid-column-gap: 8px;
-    font-size: 17px;
+    font-size: 1.0625rem;
     font-weight: 700;
     color: var(--muted);
     align-self: center;
@@ -617,12 +617,12 @@
     filter: drop-shadow(0 0 10px rgba(250, 204, 21, 0.6));
   }
   .dtitle {
-    font-size: 36px;
+    font-size: 2.25rem;
     font-weight: 800;
     line-height: 1.2;
   }
   .dscore {
-    font-size: 22px;
+    font-size: 1.375rem;
     font-weight: 700;
     color: var(--gold);
   }
@@ -635,7 +635,7 @@
     display: inline-flex;
     align-items: center;
     grid-column-gap: 10px;
-    font-size: 22px;
+    font-size: 1.375rem;
     font-weight: 800;
     color: var(--gold);
   }
@@ -651,7 +651,7 @@
     display: flex;
     align-items: flex-start;
     grid-column-gap: 12px;
-    font-size: 21px;
+    font-size: 1.3125rem;
     font-weight: 600;
     line-height: 1.4;
     color: #eef0ff;
@@ -676,7 +676,7 @@
     display: inline-flex;
     align-items: center;
     grid-column-gap: 10px;
-    font-size: 20px;
+    font-size: 1.25rem;
     font-weight: 800;
     background: rgba(255, 255, 255, 0.08);
     border: 2px solid rgba(255, 255, 255, 0.4);

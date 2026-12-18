@@ -312,7 +312,7 @@
     border-radius: 6px;
     display: inline-flex;
     align-items: center;
-    font-size: 12px;
+    font-size: 0.75rem;
     font-weight: 800;
     letter-spacing: 0.6px;
     color: #090e26;
@@ -327,7 +327,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 700;
     color: var(--text);
     background: rgba(18, 25, 61, 0.85);
@@ -339,7 +339,7 @@
   }
 
   .title {
-    font-size: 38px;
+    font-size: 2.375rem;
     font-weight: 800;
     line-height: 1.12;
     letter-spacing: -0.5px;
@@ -352,13 +352,13 @@
   }
 
   .hero.compressed .title {
-    font-size: 30px;
+    font-size: 1.875rem;
     -webkit-line-clamp: 1;
     line-clamp: 1;
   }
 
   .synopsis {
-    font-size: 19px;
+    font-size: 1.1875rem;
     font-weight: 500;
     line-height: 1.45;
     color: rgba(243, 245, 255, 0.82);
@@ -386,7 +386,7 @@
     align-items: center;
     justify-content: center;
     gap: 10px;
-    font-size: 17px;
+    font-size: 1.0625rem;
     font-weight: 700;
     transition: transform 150ms ease-out, box-shadow 150ms ease-out, background-color 150ms ease-out;
     will-change: transform;
@@ -407,7 +407,7 @@
   .btn.nav {
     width: 50px;
     padding: 0;
-    font-size: 18px;
+    font-size: 1.125rem;
     background: rgba(24, 33, 78, 0.85);
     color: var(--text);
     border: 2px solid rgba(255, 255, 255, 0.22);

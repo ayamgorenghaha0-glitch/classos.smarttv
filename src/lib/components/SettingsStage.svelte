@@ -8,7 +8,11 @@
     QUALITY_OPTIONS,
     AUDIO_RESOLUTION_OPTIONS,
     AUDIO_OUTPUT_OPTIONS,
-    type ProfileId
+    FONT_STYLE_OPTIONS,
+    FONT_SIZE_OPTIONS,
+    type ProfileId,
+    type FontStyleId,
+    type FontSizeId
   } from '../settings.svelte';
 
   interface Props {
@@ -66,6 +70,16 @@
     );
   }
 
+  function pickFontStyle(id: FontStyleId): void {
+    settings.setFontStyle(id);
+    onNotify(`Gaya Font: ${FONT_STYLE_OPTIONS.find((o) => o.id === id)?.label ?? ''}`);
+  }
+
+  function pickFontSize(id: FontSizeId): void {
+    settings.setFontSize(id);
+    onNotify(`Ukuran Font: ${FONT_SIZE_OPTIONS.find((o) => o.id === id)?.label ?? ''}`);
+  }
+
   function testConnection(): void {
     if (testing) return;
     testing = true;
@@ -107,6 +121,12 @@
       } else {
         onNotify('ClassOS™ Family v1.0.0-VIDAA');
       }
+    } else if (focusedRow === 5) {
+      const opt = FONT_STYLE_OPTIONS[focusedCol];
+      if (opt) pickFontStyle(opt.id);
+    } else if (focusedRow === 6) {
+      const opt = FONT_SIZE_OPTIONS[focusedCol];
+      if (opt) pickFontSize(opt.id);
     }
   }
 
@@ -250,6 +270,49 @@
           {settings.autoplay ? 'Aktif' : 'Nonaktif'}
         </span>
       </button>
+
+      <div class="font-block" class:row-lit={active && focusedRow === 5}>
+        <span class="label">Gaya Font</span>
+        <div class="font-opts three">
+          {#each FONT_STYLE_OPTIONS as opt, i (opt.id)}
+            <button
+              type="button"
+              class="font-chip"
+              class:selected={settings.fontStyle === opt.id}
+              class:focused={active && focusedRow === 5 && focusedCol === i}
+              style:font-family={opt.family}
+              onclick={() => pickFontStyle(opt.id)}
+              onmouseenter={() => onFocusCell(5, i)}
+            >
+              {opt.label}
+            </button>
+          {/each}
+        </div>
+      </div>
+
+      <div class="font-block" class:row-lit={active && focusedRow === 6}>
+        <span class="label">Ukuran</span>
+        <div class="font-opts four">
+          {#each FONT_SIZE_OPTIONS as opt, i (opt.id)}
+            <button
+              type="button"
+              class="font-chip"
+              class:selected={settings.fontSize === opt.id}
+              class:focused={active && focusedRow === 6 && focusedCol === i}
+              style:font-size={`${0.875 * opt.scale}rem`}
+              onclick={() => pickFontSize(opt.id)}
+              onmouseenter={() => onFocusCell(6, i)}
+            >
+              {opt.label}
+            </button>
+          {/each}
+        </div>
+      </div>
+
+      <p class="font-preview">
+        <span class="font-preview-tag">Pratinjau</span>
+        Belajar jadi lebih mudah dan menyenangkan!
+      </p>
     </div>
 
     <!-- Right Column: Audio & Device -->
@@ -396,7 +459,7 @@
   }
 
   .s-title h1 {
-    font-size: 30px;
+    font-size: 1.875rem;
     font-weight: 800;
     color: var(--text);
     line-height: 1.1;
@@ -404,8 +467,8 @@
 
   .s-title p {
     margin-top: 2px;
-    font-size: 15px;
-    color: var(--muted);
+    font-size: 0.9375rem;
+    color: #b9c2e6;
   }
 
   .cols {
@@ -427,7 +490,7 @@
   }
 
   h2 {
-    font-size: 18px;
+    font-size: 1.125rem;
     font-weight: 800;
     color: var(--violet-light);
   }
@@ -470,7 +533,7 @@
     border-radius: 50%;
     display: grid;
     place-items: center;
-    font-size: 16px;
+    font-size: 1rem;
     font-weight: 800;
     color: #090e26;
     background: linear-gradient(145deg, var(--gold), #fb923c);
@@ -484,7 +547,7 @@
   }
 
   .ptext strong {
-    font-size: 15px;
+    font-size: 0.9375rem;
     font-weight: 700;
     white-space: nowrap;
     overflow: hidden;
@@ -492,8 +555,8 @@
   }
 
   .ptext small {
-    font-size: 12px;
-    color: var(--muted);
+    font-size: 0.75rem;
+    color: #b9c2e6;
   }
 
   .row,
@@ -529,7 +592,7 @@
   }
 
   .label {
-    font-size: 16px;
+    font-size: 1rem;
     font-weight: 700;
     color: var(--text);
   }
@@ -538,9 +601,9 @@
     display: inline-flex;
     align-items: center;
     gap: 10px;
-    font-size: 15px;
+    font-size: 0.9375rem;
     font-weight: 600;
-    color: #dce2ff;
+    color: #e6eaff;
   }
 
   .val.ok {
@@ -559,7 +622,7 @@
     border-radius: 8px;
     display: grid;
     place-items: center;
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 800;
     color: var(--text);
     background: rgba(255, 255, 255, 0.1);
@@ -575,7 +638,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 14px;
+    font-size: 0.875rem;
     font-weight: 700;
     color: var(--gold);
     background: rgba(6, 9, 26, 0.6);
@@ -585,6 +648,78 @@
 
   .step-val.wide {
     min-width: 196px;
+  }
+
+  .font-block {
+    padding: 10px 14px 12px;
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 2px solid transparent;
+    transition: border-color 140ms ease-out, background-color 140ms ease-out;
+  }
+
+  .font-block.row-lit {
+    background: rgba(124, 58, 237, 0.16);
+    border-color: rgba(168, 85, 247, 0.45);
+  }
+
+  .font-opts {
+    display: grid;
+    gap: 8px;
+  }
+
+  .font-opts.three {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .font-opts.four {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .font-chip {
+    height: 34px;
+    padding: 0 8px;
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    text-align: center;
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.08);
+    border: 2px solid rgba(255, 255, 255, 0.16);
+    transition: transform 140ms ease-out, box-shadow 140ms ease-out, border-color 140ms ease-out;
+  }
+
+  .font-chip.selected {
+    background: linear-gradient(135deg, rgba(124, 58, 237, 0.55), rgba(168, 85, 247, 0.45));
+    border-color: var(--violet-light);
+  }
+
+  .font-preview {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 0 4px;
+    min-height: 34px;
+    font-family: var(--app-font-family, 'Plus Jakarta Sans', system-ui, sans-serif);
+    font-size: 1.1875rem;
+    font-weight: 600;
+    line-height: 1.25;
+    color: #e6eaff;
+  }
+
+  .font-preview-tag {
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+    font-size: 0.6875rem;
+    font-weight: 800;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+    color: #b9c2e6;
+    flex-shrink: 0;
   }
 
   .switch {
@@ -614,10 +749,12 @@
     transform: translate3d(22px, 0, 0);
   }
 
+  /* 'focused' (D-Pad): outline putih kontras tinggi + scale tipis.
+     'selected' tetap bg aksen ungu tanpa ring putih — dua state mudah dibedakan. */
   .focused {
-    transform: translate3d(0, 0, 0) scale(1.04);
+    transform: translate3d(0, 0, 0) scale(1.02);
     border-color: var(--focus) !important;
-    box-shadow: 0 0 0 3px var(--focus), 0 0 16px rgba(168, 85, 247, 0.55);
+    box-shadow: 0 0 0 3px var(--focus), 0 6px 20px rgba(6, 9, 26, 0.5);
     z-index: 4;
   }
 </style>

@@ -415,7 +415,7 @@
     align-items: center;
   }
   .vt h1 {
-    font-size: 42px;
+    font-size: 2.625rem;
     font-weight: 800;
     display: inline-grid;
     grid-auto-flow: column;
@@ -424,7 +424,7 @@
   }
   .vt p {
     margin-top: 4px;
-    font-size: 19px;
+    font-size: 1.1875rem;
     font-weight: 500;
     color: var(--muted);
   }
@@ -435,7 +435,7 @@
     display: inline-flex;
     align-items: center;
     grid-column-gap: 10px;
-    font-size: 18px;
+    font-size: 1.125rem;
     font-weight: 700;
     background: rgba(124, 58, 237, 0.35);
     border: 2px solid rgba(168, 85, 247, 0.6);
@@ -466,7 +466,7 @@
     display: inline-flex;
     align-items: center;
     grid-column-gap: 8px;
-    font-size: 17px;
+    font-size: 1.0625rem;
     font-weight: 800;
     letter-spacing: 0.4px;
     background: #dc2626;
@@ -478,7 +478,7 @@
     align-content: center;
   }
   .hcopy strong {
-    font-size: 36px;
+    font-size: 2.25rem;
     line-height: 1.15;
     font-weight: 800;
   }
@@ -489,7 +489,7 @@
   .hdesc {
     margin-top: 8px;
     max-width: 780px;
-    font-size: 19px;
+    font-size: 1.1875rem;
     line-height: 1.4;
     font-weight: 500;
     color: #eef0ff;
@@ -504,7 +504,7 @@
     display: inline-flex;
     align-items: center;
     grid-column-gap: 6px;
-    font-size: 16px;
+    font-size: 1rem;
     font-weight: 700;
     background: rgba(8, 13, 36, 0.7);
   }
@@ -569,7 +569,7 @@
     justify-content: space-between;
     align-items: center;
     gap: 8px;
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     font-weight: 600;
     color: #e4e8ff;
   }
@@ -596,7 +596,7 @@
     min-width: 0;
   }
   .etext strong {
-    font-size: 20px;
+    font-size: 1.25rem;
     line-height: 1.3;
     font-weight: 700;
     display: -webkit-box;
@@ -618,7 +618,7 @@
     border-radius: 8px;
     display: inline-flex;
     align-items: center;
-    font-size: 14.5px;
+    font-size: 0.90625rem;
     font-weight: 700;
     background: rgba(255, 255, 255, 0.22);
     white-space: nowrap;
@@ -627,7 +627,7 @@
     display: inline-flex;
     align-items: center;
     grid-column-gap: 5px;
-    font-size: 14.5px;
+    font-size: 0.90625rem;
     font-weight: 600;
     color: #e4e8ff;
     white-space: nowrap;
@@ -665,7 +665,7 @@
     justify-content: space-between;
     align-items: center;
     gap: 8px;
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     font-weight: 600;
     color: #dfe3ff;
   }
@@ -690,7 +690,7 @@
     min-width: 0;
   }
   .ptext strong {
-    font-size: 19px;
+    font-size: 1.1875rem;
     line-height: 1.25;
     font-weight: 700;
     display: -webkit-box;
@@ -700,7 +700,7 @@
     overflow: hidden;
   }
   .ptext span {
-    font-size: 15px;
+    font-size: 0.9375rem;
     font-weight: 600;
     color: #dfe3ff;
   }
@@ -718,7 +718,7 @@
     grid-template-columns: auto 1fr;
     grid-column-gap: 14px;
     align-items: center;
-    font-size: 19px;
+    font-size: 1.1875rem;
     font-weight: 700;
     background: rgba(255, 255, 255, 0.08);
     border: 2px solid rgba(255, 255, 255, 0.14);
@@ -732,12 +732,12 @@
 
   .chan-pills { display: flex; flex-wrap: wrap; gap: 12px; }
   .chan-pill {
-    padding: 10px 22px; border-radius: 999px; font-size: 16px; font-weight: 700;
+    padding: 10px 22px; border-radius: 999px; font-size: 1rem; font-weight: 700;
     background: rgba(255,255,255,.08); border: 2px solid rgba(255,255,255,.2); color: var(--text);
   }
   .chan-pill.on { background: var(--gold); color: #1e1b4b; border-color: #fff; }
   .api-card { overflow: hidden; padding: 0; }
   .api-card .ecard-open { padding: 14px 16px 12px; }
   .api-thumb { width: 100%; height: 120px; object-fit: cover; border-radius: 12px; flex-shrink: 0; }
-  .load-more { justify-self: center; min-height: 56px; padding: 0 32px; font-size: 18px; }
+  .load-more { justify-self: center; min-height: 56px; padding: 0 32px; font-size: 1.125rem; }
 </style>

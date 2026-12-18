@@ -469,14 +469,14 @@
 
   .kicker {
     display: block;
-    font-size: 12px;
+    font-size: 0.75rem;
     font-weight: 800;
     letter-spacing: 0.7px;
     color: var(--gold);
   }
 
   .q-title h1 {
-    font-size: 28px;
+    font-size: 1.75rem;
     font-weight: 800;
     color: var(--text);
   }
@@ -492,7 +492,7 @@
     border-radius: 999px;
     display: inline-flex;
     align-items: center;
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 700;
     color: var(--muted);
     background: rgba(255, 255, 255, 0.06);
@@ -578,13 +578,13 @@
   }
 
   .done-card h2 {
-    font-size: 32px;
+    font-size: 2rem;
     font-weight: 800;
   }
 
   .done-score {
     color: var(--gold);
-    font-size: 24px;
+    font-size: 1.5rem;
     font-weight: 800;
   }
 
@@ -598,7 +598,7 @@
     gap: 8px;
     color: #fde68a;
     background: rgba(8, 13, 36, 0.48);
-    font-size: 16px;
+    font-size: 1rem;
     font-weight: 800;
   }
 
@@ -613,7 +613,7 @@
   .lesson-kicker {
     display: block;
     color: var(--gold);
-    font-size: 14px;
+    font-size: 0.875rem;
     font-weight: 800;
     letter-spacing: 0.5px;
   }
@@ -621,7 +621,7 @@
   .lesson-card-head h2,
   .summary-card h2 {
     margin-top: 5px;
-    font-size: 24px;
+    font-size: 1.5rem;
     font-weight: 800;
   }
 
@@ -662,7 +662,7 @@
   .audio-time {
     margin-left: auto;
     color: var(--muted);
-    font-size: 15px;
+    font-size: 0.9375rem;
     font-weight: 700;
     white-space: nowrap;
   }
@@ -680,7 +680,7 @@
     align-items: flex-start;
     gap: 10px;
     color: var(--text);
-    font-size: 18px;
+    font-size: 1.125rem;
     font-weight: 600;
     line-height: 1.35;
   }
@@ -706,7 +706,7 @@
   .q-badge {
     padding: 4px 12px;
     border-radius: 6px;
-    font-size: 12px;
+    font-size: 0.75rem;
     font-weight: 800;
     color: #090e26;
     background: var(--gold);
@@ -714,12 +714,12 @@
 
   .q-hint {
     color: var(--muted);
-    font-size: 14px;
+    font-size: 0.875rem;
     font-weight: 600;
   }
 
   .q-prompt {
-    font-size: 28px;
+    font-size: 1.75rem;
     font-weight: 800;
     line-height: 1.25;
     color: var(--text);
@@ -766,7 +766,7 @@
     border-radius: 10px;
     display: grid;
     place-items: center;
-    font-size: 19px;
+    font-size: 1.1875rem;
     font-weight: 800;
     color: #090e26;
     background: var(--gold);
@@ -775,7 +775,7 @@
 
   .opt-text {
     flex: 1;
-    font-size: 20px;
+    font-size: 1.25rem;
     font-weight: 700;
     color: var(--text);
     line-height: 1.25;
@@ -793,7 +793,7 @@
     color: #fecdd3;
     background: rgba(159, 18, 57, 0.45);
     border: 2px solid rgba(251, 113, 133, 0.6);
-    font-size: 17px;
+    font-size: 1.0625rem;
     font-weight: 800;
   }
 
@@ -811,7 +811,7 @@
     align-items: center;
     gap: 9px;
     color: var(--text);
-    font-size: 16px;
+    font-size: 1rem;
     font-weight: 700;
     white-space: nowrap;
     transition:

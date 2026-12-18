@@ -91,7 +91,7 @@
   }
 
   .lane-head h2 {
-    font-size: 21px;
+    font-size: 1.3125rem;
     font-weight: 800;
     color: rgba(243, 245, 255, 0.85);
     letter-spacing: -0.2px;
@@ -103,7 +103,7 @@
   }
 
   .sub {
-    font-size: 14px;
+    font-size: 0.875rem;
     font-weight: 600;
     color: var(--muted);
   }
@@ -112,7 +112,7 @@
     margin-left: auto;
     padding: 3px 12px;
     border-radius: 999px;
-    font-size: 13px;
+    font-size: 0.8125rem;
     font-weight: 700;
     color: var(--muted);
     background: rgba(255, 255, 255, 0.08);

@@ -19,13 +19,17 @@
   --focus: #ffffff;
   --safe-y: 54px;
   --safe-x: 96px;
-  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-family: var(--app-font-family, 'Plus Jakarta Sans', system-ui, sans-serif);
 }
 
 * {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+}
+
+html {
+  font-size: calc(16px * var(--app-font-scale, 1)) !important;
 }
 
 html,
@@ -39,14 +43,21 @@ body,
 }
 
 body {
+  font-family: var(--app-font-family, 'Nunito', sans-serif);
   -webkit-font-smoothing: antialiased;
   user-select: none;
   -webkit-user-select: none;
 }
 
-button {
+button,
+input,
+textarea,
+select {
   font: inherit;
   color: inherit;
+}
+
+button {
   background: none;
   border: 0;
   outline: none;

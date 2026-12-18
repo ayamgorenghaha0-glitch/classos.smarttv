@@ -3,6 +3,7 @@
   import ContentRow from './lib/components/ContentRow.svelte';
   import HeroBillboard from './lib/components/HeroBillboard.svelte';
   import InteractiveStage from './lib/components/InteractiveStage.svelte';
+  import LoginView, { type LoginStatus } from './lib/components/LoginView.svelte';
   import PlayerOverlay from './lib/components/PlayerOverlay.svelte';
   import QuizStage from './lib/components/QuizStage.svelte';
   import SettingsStage from './lib/components/SettingsStage.svelte';
@@ -22,6 +23,12 @@
   const STAGE_W = 1920;
   const STAGE_H = 1080;
   const ROW_STEP_PX = 248;
+
+  const params = new URLSearchParams(window.location.search);
+  let loginStatus = $state<LoginStatus>('waiting');
+  let isAuthenticated = $state(Boolean(localStorage.getItem('classos_token')));
+  if (params.get('view') === 'login') isAuthenticated = false;
+  if (params.get('view') === 'home') isAuthenticated = true;
 
   let scale = $state(1);
   let toast = $state('');
@@ -224,7 +231,7 @@
       focusManager.setConfig({
         topbarCount,
         heroRows: [],
-        rowCounts: [6, 6, 2, 4, 2],
+        rowCounts: [6, 6, 2, 4, 2, 3, 4],
         playerBarCount: 9,
         sidebarMenuCount: menuItems.length
       });
@@ -289,6 +296,13 @@
     const vw = window.innerWidth || STAGE_W;
     const vh = window.innerHeight || STAGE_H;
     scale = Math.min(vw / STAGE_W, vh / STAGE_H);
+  }
+
+  function handleLoginSuccess(token?: string): void {
+    console.log('[APP] handleLoginSuccess fired', token);
+    localStorage.setItem('classos_token', token ?? 'qr-session');
+    window.history.replaceState({}, '', window.location.pathname);
+    isAuthenticated = true;
   }
 
   function notify(message: string): void {
@@ -528,6 +542,7 @@
   }
 
   function onKeyDown(e: KeyboardEvent): void {
+    if (!isAuthenticated) return;
     // Remote media keys (VIDAA MediaPlayPause/MediaTrackNext/MediaTrackPrevious)
     // ditangani global di atas handler D-Pad agar tetap bekerja di semua zona.
     if (
@@ -586,6 +601,9 @@
     switch (action) {
       case 'left':
       case 'right':
+        if (overlayMode === 'belajar' && playerOverlayRef?.handleSlideHorizontal(action)) break;
+        focusManager.move(action, sidebarCount);
+        break;
       case 'up':
       case 'down':
         focusManager.move(action, sidebarCount);
@@ -639,6 +657,9 @@
 
 <svelte:window onkeydown={onKeyDown} />
 
+{#if !isAuthenticated}
+  <LoginView bind:status={loginStatus} onSuccess={handleLoginSuccess} />
+{:else}
 <div class="viewport">
   <div
     class="stage"
@@ -799,6 +820,7 @@
     {/if}
   </div>
 </div>
+{/if}
 
 <style>
   .viewport {
@@ -870,7 +892,7 @@
     transform: translate3d(-50%, 0, 0);
     padding: 10px 26px;
     border-radius: 999px;
-    font-size: 17px;
+    font-size: 1.0625rem;
     font-weight: 700;
     color: #ffffff;
     background: rgba(124, 58, 237, 0.96);

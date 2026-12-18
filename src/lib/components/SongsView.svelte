@@ -295,7 +295,7 @@
     align-items: center;
   }
   .vt h1 {
-    font-size: 42px;
+    font-size: 2.625rem;
     font-weight: 800;
     display: inline-grid;
     grid-auto-flow: column;
@@ -304,7 +304,7 @@
   }
   .vt p {
     margin-top: 4px;
-    font-size: 19px;
+    font-size: 1.1875rem;
     font-weight: 500;
     color: var(--muted);
   }
@@ -370,7 +370,7 @@
     min-width: 0;
   }
   .stext strong {
-    font-size: 19px;
+    font-size: 1.1875rem;
     line-height: 1.25;
     font-weight: 700;
     display: -webkit-box;
@@ -380,7 +380,7 @@
     overflow: hidden;
   }
   .stext span {
-    font-size: 15px;
+    font-size: 0.9375rem;
     font-weight: 500;
     color: #e4e8ff;
   }
@@ -398,7 +398,7 @@
     display: inline-flex;
     align-items: center;
     grid-column-gap: 5px;
-    font-size: 13.5px;
+    font-size: 0.84375rem;
     font-weight: 700;
     background: rgba(255, 255, 255, 0.25);
   }
@@ -406,7 +406,7 @@
     display: inline-flex;
     align-items: center;
     grid-column-gap: 5px;
-    font-size: 14px;
+    font-size: 0.875rem;
     font-weight: 600;
     color: #e4e8ff;
   }
@@ -433,7 +433,7 @@
     min-width: 0;
   }
   .ptitle {
-    font-size: 26px;
+    font-size: 1.625rem;
     font-weight: 800;
     line-height: 1.15;
     display: inline-flex;
@@ -441,7 +441,7 @@
     grid-column-gap: 12px;
   }
   .partist {
-    font-size: 17px;
+    font-size: 1.0625rem;
     font-weight: 600;
     color: #e4e8ff;
   }
@@ -460,7 +460,7 @@
     display: inline-flex;
     align-items: center;
     grid-column-gap: 8px;
-    font-size: 18px;
+    font-size: 1.125rem;
     font-weight: 800;
     background: rgba(8, 13, 36, 0.55);
     border: 2px solid rgba(255, 255, 255, 0.5);
@@ -470,7 +470,7 @@
     border-color: rgba(255, 255, 255, 0.85);
   }
   .ptime {
-    font-size: 16px;
+    font-size: 1rem;
     font-weight: 700;
     color: #e9ecff;
     font-variant-numeric: tabular-nums;
@@ -485,7 +485,7 @@
     display: inline-flex;
     align-items: center;
     grid-column-gap: 6px;
-    font-size: 16px;
+    font-size: 1rem;
     font-weight: 700;
     background: rgba(8, 13, 36, 0.6);
     border: 2px solid rgba(255, 255, 255, 0.4);
@@ -523,7 +523,7 @@
     min-width: 0;
   }
   .mtext2 strong {
-    font-size: 18px;
+    font-size: 1.125rem;
     line-height: 1.25;
     font-weight: 700;
     display: -webkit-box;
@@ -533,7 +533,7 @@
     overflow: hidden;
   }
   .mtext2 span {
-    font-size: 15px;
+    font-size: 0.9375rem;
     font-weight: 500;
     color: #dfe3ff;
   }

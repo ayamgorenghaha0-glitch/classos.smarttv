@@ -104,7 +104,7 @@
     height: 40px; /* LINE_H */
     display: flex;
     align-items: center;
-    font-size: 26px;
+    font-size: 1.625rem;
     line-height: 1.54;
     font-weight: 600;
     color: rgba(255, 255, 255, 0.5);
@@ -121,7 +121,7 @@
     display: grid;
     height: 100%;
     place-items: center;
-    font-size: 20px;
+    font-size: 1.25rem;
     font-weight: 600;
     color: var(--muted);
   }

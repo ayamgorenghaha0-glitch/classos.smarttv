@@ -298,7 +298,7 @@
     align-items: center;
   }
   .vt h1 {
-    font-size: 42px;
+    font-size: 2.625rem;
     font-weight: 800;
     display: inline-grid;
     grid-auto-flow: column;
@@ -307,7 +307,7 @@
   }
   .vt p {
     margin-top: 4px;
-    font-size: 19px;
+    font-size: 1.1875rem;
     font-weight: 500;
     color: var(--muted);
   }
@@ -318,7 +318,7 @@
     display: inline-flex;
     align-items: center;
     grid-column-gap: 10px;
-    font-size: 18px;
+    font-size: 1.125rem;
     font-weight: 700;
     color: #bbf7d0;
     background: rgba(21, 128, 61, 0.4);
@@ -366,7 +366,7 @@
     gap: 8px;
   }
   .rfoot-meta {
-    font-size: 13.5px;
+    font-size: 0.8438rem;
     font-weight: 700;
     color: #facc15;
     min-width: 0;
@@ -390,7 +390,7 @@
     min-width: 0;
   }
   .rtext strong {
-    font-size: 20px;
+    font-size: 1.25rem;
     line-height: 1.25;
     font-weight: 800;
     display: -webkit-box;
@@ -400,14 +400,14 @@
     overflow: hidden;
   }
   .rdesc {
-    font-size: 16px;
+    font-size: 1rem;
     font-weight: 500;
     color: #e4e8ff;
     line-height: 1.35;
   }
   .rmeta {
     margin-top: 2px;
-    font-size: 15px;
+    font-size: 0.9375rem;
     font-weight: 700;
     color: #facc15;
   }
@@ -431,7 +431,7 @@
     background: linear-gradient(90deg, #facc15, #fb923c);
   }
   .rpct {
-    font-size: 15px;
+    font-size: 0.9375rem;
     font-weight: 800;
     color: #facc15;
   }
@@ -454,13 +454,13 @@
     display: inline-flex;
     align-items: center;
     grid-column-gap: 8px;
-    font-size: 18px;
+    font-size: 1.125rem;
     font-weight: 700;
     background: rgba(255, 255, 255, 0.08);
     border: 2px solid rgba(255, 255, 255, 0.35);
   }
   .tcount2 {
-    font-size: 18px;
+    font-size: 1.125rem;
     font-weight: 700;
     color: var(--muted);
   }
@@ -511,7 +511,7 @@
     min-width: 0;
   }
   .mtext strong {
-    font-size: 19px;
+    font-size: 1.1875rem;
     font-weight: 700;
     line-height: 1.25;
     display: -webkit-box;
@@ -522,7 +522,7 @@
     max-width: 100%;
   }
   .mtext span {
-    font-size: 15px;
+    font-size: 0.9375rem;
     font-weight: 500;
     color: #e4e8ff;
   }
@@ -558,7 +558,7 @@
     width: 100%;
   }
   .ttext strong {
-    font-size: 21px;
+    font-size: 1.3125rem;
     font-weight: 800;
     line-height: 1.2;
     display: -webkit-box;
@@ -568,14 +568,14 @@
     overflow: hidden;
   }
   .tdesc {
-    font-size: 15.5px;
+    font-size: 0.9688rem;
     font-weight: 500;
     color: #e4e8ff;
     line-height: 1.35;
   }
   .tcount {
     margin-top: 4px;
-    font-size: 15.5px;
+    font-size: 0.9688rem;
     font-weight: 700;
     color: #facc15;
     flex-shrink: 0;
@@ -638,7 +638,7 @@
     min-width: 0;
   }
   .ctext strong {
-    font-size: 19px;
+    font-size: 1.1875rem;
     font-weight: 700;
     line-height: 1.2;
     white-space: nowrap;
@@ -647,7 +647,7 @@
     max-width: 100%;
   }
   .cdesc {
-    font-size: 15px;
+    font-size: 0.9375rem;
     font-weight: 500;
     line-height: 1.35;
     color: #dfe3ff;
@@ -666,7 +666,7 @@
     background: linear-gradient(90deg, #a78bfa, #f472b6);
   }
   .cpct {
-    font-size: 17px;
+    font-size: 1.0625rem;
     font-weight: 800;
     color: #e4e8ff;
     flex-shrink: 0;
