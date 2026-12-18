@@ -512,6 +512,8 @@ function articleToMedia(raw: unknown, index: number): MediaItem {
     theme: NEWS_THEMES[index % NEWS_THEMES.length],
     podcastText: body || title,
     src: audio || undefined,
+    audioUrl: audio || undefined,
+    podcastUrl: pickString(record.podcast_url, record.podcast_audio, record.audio_podcast) || undefined,
     belajar: buildLearnExtras(record, title, body || title)
   };
 }

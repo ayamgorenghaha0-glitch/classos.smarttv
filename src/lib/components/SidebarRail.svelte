@@ -9,6 +9,12 @@
     activeMenu: MenuId;
     expanded: boolean;
     focusedIndex: number;
+    /** Query kolom pencarian di sidebar (controlled dari App). */
+    query?: string;
+    /** True saat fokus D-Pad berada di kotak input Search (slot sidebar index 0). */
+    searchFocused?: boolean;
+    onSearchFocus?: () => void;
+    onClearSearch?: () => void;
     profileName: string;
     /** Track aktif; slot bawah hanya dirender bila non-null (Spotify TV pattern). */
     currentTrack?: TrackSource | null;
@@ -30,6 +36,10 @@
     activeMenu,
     expanded,
     focusedIndex,
+    query = '',
+    searchFocused = false,
+    onSearchFocus,
+    onClearSearch,
     profileName,
     currentTrack = null,
     currentTime = 0,
@@ -57,6 +67,12 @@
   const ringOffset = $derived(RING_CIRCUMFERENCE * (1 - progressRatio));
   /** Ikon kategori/audio di tengah disc; fallback ikon musik. */
   const discIcon = $derived(currentTrack?.icon ?? 'music');
+
+  let searchInputEl = $state<HTMLInputElement | null>(null);
+  // Fokus visual input saat slot Search sidebar aktif (caret & scroll teks).
+  $effect(() => {
+    if (expanded && searchFocused) searchInputEl?.focus();
+  });
 </script>
 
 <aside class="rail" class:expanded aria-label="Navigasi Utama">
@@ -64,9 +80,55 @@
     <img class="brand-logo" src={logoUrl} alt="ClassOS" width="32" height="32" />
     <div class="brand-text visible">
       <span class="brand-name">Class<b>OS</b><sup>™</sup></span>
-      <span class="brand-sub">Audio First TV</span>
+      <span class="brand-sub">Class Family</span>
     </div>
   </div>
+
+  {#if expanded}
+    <div class="rail-search">
+      <div class="search-field" class:focused={searchFocused}>
+        <Icon name="search" size={20} strokeWidth={2.1} />
+        <input
+          type="text"
+          bind:this={searchInputEl}
+          value={query}
+          readonly
+          spellcheck="false"
+          autocomplete="off"
+          placeholder="Cari konten..."
+          aria-label="Cari konten"
+          onfocus={onSearchFocus}
+          onclick={onSearchFocus}
+        />
+        {#if query}
+          <button
+            type="button"
+            class="clear-x"
+            tabindex="-1"
+            onclick={(e) => {
+              e.stopPropagation();
+              onClearSearch?.();
+            }}
+            aria-label="Hapus teks pencarian"
+          >
+            ×
+          </button>
+        {/if}
+      </div>
+    </div>
+  {:else}
+    <button
+      type="button"
+      class="search-collapsed"
+      class:focused={searchFocused}
+      onclick={onSearchFocus}
+      aria-label="Cari konten"
+    >
+      <span class="icon-box">
+        <Icon name="search" size={23} strokeWidth={1.8} />
+      </span>
+    </button>
+  {/if}
 
   <nav class="rail-nav">
     {#each items as item, i (item.id)}
@@ -258,6 +320,85 @@
     letter-spacing: 0.8px;
     text-transform: uppercase;
     color: var(--violet-light);
+  }
+
+  .rail-search {
+    padding: 4px 14px 10px;
+    flex-shrink: 0;
+  }
+
+  .search-field {
+    height: 46px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 12px;
+    border-radius: 12px;
+    color: var(--muted);
+    background: rgba(255, 255, 255, 0.05);
+    border: 1.5px solid rgba(255, 255, 255, 0.14);
+    transition: border-color 150ms ease-out, box-shadow 150ms ease-out, background-color 150ms ease-out;
+  }
+
+  .search-field.focused {
+    color: var(--text);
+    background: rgba(124, 58, 237, 0.16);
+    border-color: var(--focus);
+    box-shadow: 0 0 0 3px var(--focus), 0 0 18px rgba(168, 85, 247, 0.55);
+  }
+
+  .search-field input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    background: transparent;
+    border: 0;
+    outline: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .search-field input::placeholder {
+    color: var(--muted);
+    font-weight: 500;
+  }
+
+  .clear-x {
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    font-size: 17px;
+    line-height: 1;
+    color: var(--muted);
+    background: rgba(255, 255, 255, 0.1);
+    flex-shrink: 0;
+  }
+
+  .clear-x:hover {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.18);
+  }
+
+  .search-collapsed {
+    display: flex;
+    justify-content: center;
+    padding: 2px 0 10px;
+    flex-shrink: 0;
+  }
+
+  .search-collapsed .icon-box {
+    width: 72px;
+    height: 44px;
+  }
+
+  .search-collapsed.focused .icon-box {
+    background: rgba(124, 58, 237, 0.48);
+    box-shadow: 0 0 0 3px var(--focus), 0 0 18px rgba(168, 85, 247, 0.55);
+    color: #ffffff;
   }
 
   .rail-nav {

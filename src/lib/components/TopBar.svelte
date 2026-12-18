@@ -81,7 +81,7 @@
       class:focused={active && focusedCol === (audioActive ? 1 : 2)}
       aria-label="Muat ulang konten"
       onclick={onRefresh}
-      onmouseenter={() => onFocusCol(2)}
+      onmouseenter={() => onFocusCol(audioActive ? 1 : 2)}
     >
       <Icon name="refresh" size={18} />
     </button>

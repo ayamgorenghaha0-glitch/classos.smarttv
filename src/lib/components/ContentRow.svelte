@@ -33,23 +33,11 @@
   const visibleItems = $derived(maxItems !== undefined ? row.items.slice(0, maxItems) : row.items);
   const fullGrid = $derived(maxItems === undefined);
 
-  let sectionEl = $state<HTMLElement | null>(null);
-  // D-Pad vertikal di full-grid: scroll kartu fokus ke viewport tanpa menggeser scrollLeft.
-  $effect(() => {
-    if (!fullGrid || !isRowActive) return;
-    void focusedCol;
-    const target = sectionEl?.querySelector<HTMLElement>('.card.focused');
-    if (!target) return;
-    const lefts: { el: Element; left: number }[] = [];
-    for (let p: Element | null = target.parentElement; p; p = p.parentElement) {
-      if (p.scrollLeft !== 0) lefts.push({ el: p, left: p.scrollLeft });
-    }
-    target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    for (const { el, left } of lefts) el.scrollLeft = left;
-  });
+  // Scroll vertikal ditangani transform rows-track di App.svelte (scrollIntoView
+  // native di sini akan bentrok dengan transform → lompatan ganda).
 </script>
 
-<section bind:this={sectionEl} class="swimlane" class:active={isRowActive} aria-label={row.title}>
+<section class="swimlane" class:active={isRowActive} aria-label={row.title}>
   {#if row.title}
     <div class="lane-head">
       <h2>{row.title}</h2>

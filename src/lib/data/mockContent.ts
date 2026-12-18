@@ -1142,7 +1142,8 @@ export function mediaToTrack(item: MediaItem, queue?: MediaItem[]): { track: Tra
     description: m.synopsis,
     podcastText: m.podcastText,
     lyrics: m.lyrics,
-    src: m.src || undefined
+    src: m.src || m.audioUrl || undefined,
+    podcastSrc: m.podcastUrl || undefined
   });
 
   const track = build(item);

@@ -30,6 +30,8 @@ export interface NavigationConfig {
   overlayRows: number[];
   /** Jumlah item menu utama sidebar (slot mini-player berada setelah indeks ini). */
   sidebarMenuCount: number;
+  /** True bila baris konten punya pill "+ Playlist" (rowSub). False untuk Pengaturan. */
+  rowSubEnabled: boolean;
 }
 
 type SettingsCellKind = 'seg' | 'step' | 'toggle' | 'action';
@@ -112,7 +114,8 @@ class FocusManager {
     quizRows: [],
     playerBarCount: 8,
     overlayRows: [1],
-    sidebarMenuCount: 6
+    sidebarMenuCount: 6,
+    rowSubEnabled: true
   };
 
   readonly sidebarExpanded = $derived(this.zone === 'sidebar');
@@ -455,7 +458,8 @@ class FocusManager {
       } else if (this.config.heroRows.length > 0) {
         this.zone = 'hero';
         this.heroRow = 0;
-        this.heroCol = Math.min(this.heroCol, Math.max(0, (this.config.heroRows[0] ?? 1) - 1));
+        // Teruskan kolom TopBar agar fokus tidak melompat horizontal.
+        this.heroCol = Math.min(this.topbarCol, Math.max(0, (this.config.heroRows[0] ?? 1) - 1));
         this.captureSnapshot();
       } else if (this.config.rowCounts.length > 0) {
         this.zone = 'rows';
@@ -509,7 +513,8 @@ class FocusManager {
       } else if (this.config.rowCounts.length > 0) {
         this.zone = 'rows';
         this.rowIndex = 0;
-        this.colIndex = Math.min(this.colIndex, Math.max(0, (this.config.rowCounts[0] ?? 1) - 1));
+        // Teruskan kolom Hero agar fokus turun presisi di bawah tombol yang sama.
+        this.colIndex = Math.min(this.heroCol, Math.max(0, (this.config.rowCounts[0] ?? 1) - 1));
         this.prePlayerBarZone = 'rows';
         this.captureSnapshot();
       }
@@ -581,7 +586,8 @@ class FocusManager {
 
     // Sub-fokus pill "+ Playlist": Bawah dari kartu masuk ke pill, Atas kembali
     // ke kartu, dan Bawah lagi melanjutkan ke baris carousel berikutnya.
-    if (this.rowSub) {
+    // Dinonaktifkan untuk layar tanpa pill (mis. Pengaturan) via rowSubEnabled.
+    if (this.rowSub && this.config.rowSubEnabled) {
       if (dir === 'down') {
         if (this.rowIndex < rCounts.length - 1) {
           this.rowSub = false;
@@ -632,7 +638,8 @@ class FocusManager {
         this.zone = 'hero';
         this.heroRow = this.config.heroRows.length - 1;
         const hCols = this.config.heroRows[this.heroRow] ?? 1;
-        this.heroCol = Math.min(this.heroCol, Math.max(0, hCols - 1));
+        // Teruskan kolom kartu → fokus naik presisi ke tombol hero di kolom sama.
+        this.heroCol = Math.min(this.colIndex, Math.max(0, hCols - 1));
         this.captureSnapshot();
       } else if (this.config.topbarCount > 0) {
         this.zone = 'topbar';
@@ -643,9 +650,16 @@ class FocusManager {
     }
 
     if (dir === 'down') {
-      // Kartu aktif -> fokus pill "+ Playlist" milik kartu tersebut, termasuk
-      // saat kartu berada di baris carousel terakhir.
-      this.rowSub = true;
+      if (this.config.rowSubEnabled) {
+        // Kartu aktif -> fokus pill "+ Playlist" milik kartu tersebut, termasuk
+        // saat kartu berada di baris carousel terakhir.
+        this.rowSub = true;
+      } else if (this.rowIndex < rCounts.length - 1) {
+        // Layar tanpa pill (Pengaturan): turun langsung ke baris berikutnya.
+        this.rowIndex += 1;
+        const nextCols = rCounts[this.rowIndex] ?? 1;
+        this.colIndex = Math.min(this.colIndex, Math.max(0, nextCols - 1));
+      }
       this.captureSnapshot();
     }
   }

@@ -22,7 +22,7 @@
 
   const STAGE_W = 1920;
   const STAGE_H = 1080;
-  const ROW_STEP_PX = 248;
+
 
   const params = new URLSearchParams(window.location.search);
   let loginStatus = $state<LoginStatus>('waiting');
@@ -37,6 +37,8 @@
   let rowsTrackEl = $state<HTMLDivElement | null>(null);
   let contentTrackHeight = $state(0);
   let visibleAreaHeight = $state(0);
+  /** offsetTop/tinggi tiap section baris di dalam rows-track (untuk scroll transform). */
+  let rowMetrics = $state<{ top: number; height: number }[]>([]);
 
   let activeQuizItem = $state<MediaItem | null>(null);
 
@@ -51,24 +53,72 @@
   let quizStageRef = $state<QuizStage | undefined>(undefined);
   let playerOverlayRef = $state<PlayerOverlay | undefined>(undefined);
 
+  /** Query kolom pencarian di sidebar; kosong = tampilan menu normal. */
+  let searchQuery = $state('');
+
   /**
-   * 6 menu utama + 3 slot kondisional mini-player sidebar (W6):
+   * Slot sidebar: [0]=input Search, [1..n]=menuItems, lalu slot mini-player.
+   * 6 menu utama + 1 slot search + 3 slot kondisional mini-player (W6):
    * [judul/equalizer → NowPlaying], [Pause/Play], [X stop & clear].
    */
-  const sidebarCount = $derived(menuItems.length + (player.info !== null ? 3 : 0));
+  const sidebarCount = $derived(1 + menuItems.length + (player.info !== null ? 3 : 0));
   const npSlot = $derived(
-    focusManager.zone === 'sidebar' ? focusManager.sidebarIndex - menuItems.length : -1
+    focusManager.zone === 'sidebar' ? focusManager.sidebarIndex - (menuItems.length + 1) : -1
   );
   const nowPlayingFocused = $derived(npSlot === 0);
   const npToggleFocused = $derived(npSlot === 1);
   const npCloseFocused = $derived(npSlot === 2);
 
   const profileLabel = $derived(settings.profile === 'family' ? 'Keluarga' : 'Bagus');
-  const activeMenuLabel = $derived(
-    menuItems.find((m) => m.id === focusManager.activeMenu)?.label ?? 'Beranda'
-  );
 
   const allCatalogItems = $derived(Object.values(contentCatalog).flatMap((r) => r.flatMap((row) => row.items)));
+
+  // Korpus pencarian: seluruh katalog (dummy + API) + item tersimpan, dedup by id.
+  const searchPool = $derived.by<MediaItem[]>(() => {
+    const map = new Map<string, MediaItem>();
+    for (const item of [...allCatalogItems, ...savedMediaItems]) {
+      if (!map.has(item.id)) map.set(item.id, item);
+    }
+    return [...map.values()];
+  });
+
+  /** Mode pencarian inline: query tidak kosong → area konten menampilkan hasil filter. */
+  const searchActive = $derived(searchQuery.trim().length > 0);
+  /** Fokus D-Pad sedang di kotak input Search (slot sidebar paling atas). */
+  const searchInputFocused = $derived(
+    focusManager.zone === 'sidebar' && focusManager.sidebarIndex === 0
+  );
+
+  const searchResults = $derived.by<MediaItem[]>(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    const terms = q.split(/\s+/).filter(Boolean);
+    return searchPool
+      .filter((item) => {
+        const hay = [
+          item.title,
+          item.synopsis,
+          item.description,
+          item.summary,
+          item.category,
+          item.meta,
+          item.badge,
+          item.level,
+          item.moral
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        return terms.every((t) => hay.includes(t));
+      })
+      .slice(0, 60);
+  });
+
+  const activeMenuLabel = $derived(
+    searchActive
+      ? 'Pencarian'
+      : (menuItems.find((m) => m.id === focusManager.activeMenu)?.label ?? 'Beranda')
+  );
   const savedMediaItems = $derived<MediaItem[]>(
     savedPlaylist.items.map((s) => {
       const img = resolveSavedImage(s, allCatalogItems);
@@ -95,44 +145,64 @@
     })
   );
 
+  /** Pecah tiap baris katalog menjadi chunk `cols` item agar 1 ContentRow = 1
+   *  baris visual (grid full 5 kolom). Wajib untuk SEMUA menu non-Beranda —
+   *  tanpa ini item >5 ter-wrap diam-diam dan indeks D-Pad tidak sinkron. */
+  function chunkCatalogRows(base: ContentRowData[], cols = 5): ContentRowData[] {
+    const out: ContentRowData[] = [];
+    for (const r of base) {
+      for (let i = 0; i < r.items.length; i += cols) {
+        out.push({
+          id: `${r.id}#${i / cols}`,
+          title: i === 0 ? r.title : '',
+          subtitle: i === 0 ? r.subtitle : undefined,
+          items: r.items.slice(i, i + cols)
+        });
+      }
+      if (r.items.length === 0) out.push({ ...r, items: [] });
+    }
+    return out;
+  }
+
   const rows = $derived.by<ContentRowData[]>(() => {
     const menu = focusManager.activeMenu;
     if (menu === 'settings') return [];
+    // Pencarian inline: query aktif → konten utama diganti grid hasil filter.
+    // Chunk mengikuti jumlah kolom grid ContentRow (Beranda 6, menu lain 5).
+    if (searchActive) {
+      const cols = menu === 'home' ? 6 : 5;
+      const out: ContentRowData[] = [];
+      for (let i = 0; i < searchResults.length; i += cols) {
+        out.push({
+          id: `search-${Math.floor(i / cols)}`,
+          title: i === 0 ? 'Hasil Pencarian' : '',
+          subtitle:
+            i === 0 ? `"${searchQuery.trim()}" · ${searchResults.length} konten` : undefined,
+          items: searchResults.slice(i, i + cols)
+        });
+      }
+      return out;
+    }
     if (menu === 'playlist') {
       const base = contentCatalog.playlist.filter((r) => r.title !== 'Koleksi Playlist Keluarga');
-      if (savedMediaItems.length > 0) {
-        return [
-          {
-            id: 'playlist-saved',
-            title: 'Tersimpan di Playlist Saya',
-            subtitle: `${savedMediaItems.length} audio siap diputar`,
-            items: savedMediaItems
-          },
-          ...base
-        ];
-      }
-      return base;
+      const list: ContentRowData[] = savedMediaItems.length > 0
+        ? [
+            {
+              id: 'playlist-saved',
+              title: 'Tersimpan di Playlist Saya',
+              subtitle: `${savedMediaItems.length} audio siap diputar`,
+              items: savedMediaItems
+            },
+            ...base
+          ]
+        : base;
+      return chunkCatalogRows(list);
     }
     const base = menu === 'character'
       ? contentCatalog[menu].filter((r) => r.title !== 'Karakter & Habit dari ClassOS')
       : contentCatalog[menu];
-    // StikerNews/Lagu Edukasi: full vertical grid — pecah tiap baris katalog jadi
-    // chunk 5 kolom agar D-Pad bisa turun ke baris 2/3/4 dst. (limit 6 hanya Beranda).
-    if (menu === 'news' || menu === 'songs') {
-      const out: ContentRowData[] = [];
-      for (const r of base) {
-        for (let i = 0; i < r.items.length; i += 5) {
-          out.push({
-            id: `${r.id}#${i / 5}`,
-            title: i === 0 ? r.title : '',
-            subtitle: i === 0 ? r.subtitle : undefined,
-            items: r.items.slice(i, i + 5)
-          });
-        }
-        if (r.items.length === 0) out.push({ ...r, items: [] });
-      }
-      return out;
-    }
+    // Semua menu non-Beranda: chunk 5 kolom per baris visual.
+    if (menu !== 'home') return chunkCatalogRows(base);
     if (menu === 'home') {
       // Baris bawah "Eksplorasi Simulasi & Karakter" dihapus dari Beranda.
       const withoutExplore = base.filter(
@@ -206,6 +276,7 @@
   });
 
   const heroItems = $derived.by<MediaItem[]>(() => {
+    if (searchActive) return [];
     if (focusManager.activeMenu === 'home') return rows[0]?.items ?? [];
     return focusedCard ? [focusedCard] : [];
   });
@@ -215,9 +286,19 @@
   const rawRowOffsetY = $derived.by(() => {
     if (focusManager.activeMenu === 'settings' || activeQuizItem !== null) return 0;
     if (focusManager.zone === 'hero' || focusManager.zone === 'topbar') return 0;
-    if (focusManager.rowIndex <= 1) return 0;
-    const maxIndex = Math.max(0, rows.length - 2);
-    return Math.min(focusManager.rowIndex - 1, maxIndex) * ROW_STEP_PX;
+    // Ukur posisi aktual baris yang difokuskan agar scroll transform selalu
+    // menampilkan baris utuh (setara scrollIntoView block:'nearest' + scroll-margin).
+    if (focusManager.zone !== 'rows') return 0;
+    const m = rowMetrics[focusManager.rowIndex];
+    if (!m) return 0;
+    const TOP_PAD = 10;
+    const BOT_PAD = 28;
+    let target = m.top - TOP_PAD;
+    // Bila baris lebih tinggi dari sisa ruang, mundurkan agar bagian bawahnya terlihat.
+    if (m.top + m.height > target + visibleAreaHeight - BOT_PAD) {
+      target = m.top + m.height - visibleAreaHeight + BOT_PAD;
+    }
+    return Math.max(0, target);
   });
 
   const maxScrollY = $derived(Math.max(0, contentTrackHeight - visibleAreaHeight));
@@ -227,6 +308,8 @@
     const menu = focusManager.activeMenu;
     // Pill profil TopBar tersembunyi saat audio aktif (W6) → hanya 2 slot topbar.
     const topbarCount = player.info !== null ? 2 : 3;
+    // sidebarMenuCount = indeks mulai slot mini-player (setelah input Search + menu).
+    const sidebarMenuCount = menuItems.length + 1;
     if (menu === 'settings') {
       focusManager.setConfig({
         topbarCount,
@@ -235,7 +318,9 @@
         // navigasi 2 kolom ditangani moveSettings di focusManager).
         rowCounts: [1, 1, 1, 1, 1, 1, 1],
         playerBarCount: 9,
-        sidebarMenuCount: menuItems.length
+        sidebarMenuCount,
+        // Pengaturan tidak punya pill "+ Playlist": ArrowDown langsung ke baris berikut.
+        rowSubEnabled: false
       });
       return;
     }
@@ -243,13 +328,24 @@
       menu === 'home'
         ? rows.map((r) => Math.min(6, r.items.length))
         : rows.map((r) => r.items.length);
-    const heroRows = menu === 'character' ? [2, 2, 2, 2, 10] : menu === 'home' ? [5] : [3];
+    const heroRows = searchActive
+      ? []
+      : menu === 'character'
+        ? [2, 2, 2, 2, 10]
+        : menu === 'home'
+          ? // HeroBillboard hanya merender panah prev/next bila items.length > 1 —
+            // dengan 1 item bar hero hanya punya 3 tombol fokus (0..2).
+            (rows[0]?.items.length ?? 0) > 1
+            ? [5]
+            : [3]
+          : [3];
     focusManager.setConfig({
       topbarCount,
       heroRows,
       rowCounts,
       playerBarCount: 9,
-      sidebarMenuCount: menuItems.length
+      sidebarMenuCount,
+      rowSubEnabled: true
     });
   });
 
@@ -264,13 +360,43 @@
   });
 
   $effect(() => {
-    // Slot "Sedang Diputar" hilang saat tidak ada track: kembalikan fokus ke menu terakhir.
-    if (player.info === null && focusManager.sidebarIndex >= menuItems.length) {
-      focusManager.sidebarIndex = menuItems.length - 1;
+    // Slot "Sedang Diputar" hilang saat tidak ada track: kembalikan fokus ke menu
+    // sidebar terakhir yang valid (index menuItems.length = item menu paling bawah;
+    // index 0 = input Search, index > menuItems.length = slot mini-player).
+    if (player.info === null && focusManager.sidebarIndex > menuItems.length) {
+      focusManager.sidebarIndex = menuItems.length;
     }
     if (player.barDismissed && focusManager.zone === 'player-bar') {
       focusManager.move('up', sidebarCount);
     }
+  });
+
+  /** Anak pertama rows-track = hero/stage (InteractiveStage/HeroBillboard), bukan section baris. */
+  const hasHeroChild = $derived(
+    (!searchActive && focusManager.activeMenu === 'character') || heroItems.length > 0
+  );
+
+  /** Ukur offsetTop/tinggi tiap section baris untuk scroll transform (nearest + margin). */
+  function collectRowMetrics(): void {
+    const track = rowsTrackEl;
+    if (!track) return;
+    const trackTop = track.getBoundingClientRect().top;
+    const kids = Array.from(track.children) as HTMLElement[];
+    rowMetrics = kids
+      .slice(hasHeroChild ? 1 : 0)
+      .map((el) => {
+        const r = el.getBoundingClientRect();
+        return { top: r.top - trackTop, height: r.height };
+      });
+  }
+
+  $effect(() => {
+    // Posisi baris berubah saat menu/konten/search berganti → ukur ulang.
+    void rows;
+    void focusManager.activeMenu;
+    void searchActive;
+    void hasHeroChild;
+    requestAnimationFrame(collectRowMetrics);
   });
 
   $effect(() => {
@@ -284,6 +410,7 @@
         Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom);
       contentTrackHeight = track.offsetHeight;
       visibleAreaHeight = Math.max(0, viewport.clientHeight - verticalPadding);
+      collectRowMetrics();
     };
 
     const observer = new ResizeObserver(measure);
@@ -315,8 +442,17 @@
 
   function selectMenu(id: MenuId, index: number): void {
     activeQuizItem = null;
+    // Pindah menu lain → keluar mode pencarian, area konten kembali normal.
+    searchQuery = '';
     const preferHero = id === 'character';
-    focusManager.selectMenu(id, index, preferHero);
+    // `index` = indeks array menuItems; sidebarIndex = index + 1 (slot 0 = input Search).
+    focusManager.selectMenu(id, index + 1, preferHero);
+  }
+
+  /** Pindahkan fokus D-Pad ke kotak input Search di puncak sidebar. */
+  function focusSearchInput(): void {
+    focusManager.enterSidebar(sidebarCount);
+    focusManager.sidebarIndex = 0;
   }
 
   function togglePlaylistSave(item: MediaItem): void {
@@ -477,8 +613,13 @@
           player.stopAndClear();
           break;
         }
-        const item = menuItems[focusManager.sidebarIndex];
-        if (item) selectMenu(item.id, focusManager.sidebarIndex);
+        if (focusManager.sidebarIndex === 0) {
+          // Enter pada input Search: lanjutkan ke kartu hasil pertama bila ada.
+          if (searchResults.length > 0) focusManager.focusRowCard(0, 0);
+          break;
+        }
+        const item = menuItems[focusManager.sidebarIndex - 1];
+        if (item) selectMenu(item.id, focusManager.sidebarIndex - 1);
         break;
       }
       case 'topbar':
@@ -584,6 +725,21 @@
       }
     }
 
+    // Input Search sidebar fokus: karakter & Backspace mengedit query;
+    // panah/Enter/Esc tetap jatuh ke resolver D-Pad di bawah.
+    if (searchInputFocused) {
+      if ((e.key === 'Backspace' || e.key === 'Delete') && searchQuery.length > 0) {
+        e.preventDefault();
+        searchQuery = searchQuery.slice(0, -1);
+        return;
+      }
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        if (searchQuery.length < 80) searchQuery += e.key;
+        return;
+      }
+    }
+
     if (
       e.key === 'ArrowUp' ||
       e.key === 'ArrowDown' ||
@@ -600,15 +756,32 @@
     if (!action) return;
     e.preventDefault();
 
+    // Stage Slide (mode Belajar) memakai ← → untuk ganti slide.
+    if (
+      (action === 'left' || action === 'right') &&
+      overlayMode === 'belajar' &&
+      playerOverlayRef?.handleSlideHorizontal(action)
+    )
+      return;
+
     switch (action) {
       case 'left':
-      case 'right':
-        if (overlayMode === 'belajar' && playerOverlayRef?.handleSlideHorizontal(action)) break;
-        focusManager.move(action, sidebarCount);
-        break;
       case 'up':
       case 'down':
         focusManager.move(action, sidebarCount);
+        break;
+      case 'right':
+        // Dari input Search: ArrowRight langsung ke kartu hasil pertama
+        // (bila ada hasil); selain itu perilaku sidebar normal.
+        if (
+          focusManager.zone === 'sidebar' &&
+          focusManager.sidebarIndex === 0 &&
+          searchResults.length > 0
+        ) {
+          focusManager.focusRowCard(0, 0);
+        } else {
+          focusManager.move('right', sidebarCount);
+        }
         break;
       case 'enter':
         handleEnter();
@@ -673,7 +846,13 @@
       items={menuItems}
       activeMenu={focusManager.activeMenu}
       expanded={focusManager.sidebarExpanded}
-      focusedIndex={focusManager.sidebarIndex}
+      focusedIndex={focusManager.sidebarIndex - 1}
+      query={searchQuery}
+      searchFocused={searchInputFocused}
+      onSearchFocus={focusSearchInput}
+      onClearSearch={() => {
+        searchQuery = '';
+      }}
       profileName={profileLabel}
       currentTrack={player.info}
       currentTime={player.time}
@@ -736,7 +915,7 @@
                 bind:this={rowsTrackEl}
                 style:transform={`translate3d(0, -${clampedOffsetY}px, 0)`}
               >
-                {#if focusManager.activeMenu === 'character'}
+                {#if focusManager.activeMenu === 'character' && !searchActive}
                   <InteractiveStage
                     bind:this={interactiveStageRef}
                     mode="character"
@@ -779,6 +958,16 @@
                     onFocusCard={(r, c) => focusManager.focusRowCard(r, c)}
                   />
                 {/each}
+
+                {#if searchActive && searchResults.length === 0}
+                  <div class="search-empty">
+                    <span class="search-empty-icon" aria-hidden="true">
+                      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+                    </span>
+                    <p class="search-empty-title">Konten tidak ditemukan</p>
+                    <p class="search-empty-sub">Tidak ada hasil untuk "{searchQuery.trim()}". Coba kata kunci lain.</p>
+                  </div>
+                {/if}
               </div>
             </div>
           </div>
@@ -886,6 +1075,41 @@
     gap: 20px;
     transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
     will-change: transform;
+  }
+
+  .search-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 90px 0 40px;
+    text-align: center;
+  }
+
+  .search-empty-icon {
+    display: grid;
+    place-items: center;
+    width: 96px;
+    height: 96px;
+    border-radius: 24px;
+    color: var(--violet-light);
+    background: rgba(124, 58, 237, 0.14);
+    border: 1.5px solid rgba(168, 85, 247, 0.35);
+    margin-bottom: 6px;
+  }
+
+  .search-empty-title {
+    font-size: 1.875rem;
+    font-weight: 800;
+    color: var(--text);
+  }
+
+  .search-empty-sub {
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: var(--muted);
+    max-width: 640px;
   }
 
   .toast {

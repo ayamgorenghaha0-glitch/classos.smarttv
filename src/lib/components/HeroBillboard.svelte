@@ -77,12 +77,7 @@
       {#key item.id}
         <div class="backdrop-layer">
           {#if heroSrc && !imgFailed}
-            <img
-              src={heroSrc}
-              alt={item.title}
-              class="hero-img"
-              onerror={() => (imgFailed = true)}
-            />
+            <img class="hero-bg-image" src={heroSrc} alt="" aria-hidden="true" onerror={() => (imgFailed = true)} />
             <div class="hero-img-fade" aria-hidden="true"></div>
           {:else}
             <CategoryArt theme={item.theme} variant="hero" />
@@ -100,10 +95,12 @@
             {#if item.badge}
               <span class="badge">{item.badge}</span>
             {/if}
-            <span class="meta-pill">
-              <Icon name={item.theme.icon} size={15} />
-              {item.category}
-            </span>
+            {#if item.category && !/^stikernews\s*·/i.test(item.category.trim())}
+              <span class="meta-pill">
+                <Icon name={item.theme.icon} size={15} />
+                {item.category}
+              </span>
+            {/if}
             <span class="dur-pill">
               <Icon name="clock" size={14} />
               {item.duration}
@@ -231,13 +228,22 @@
     }
   }
 
-  .hero-img {
+  .hero-bg-image {
     position: absolute;
     top: 0;
     right: 0;
-    width: 60%;
+    width: 100%;
     height: 100%;
     object-fit: cover;
+    object-position: center;
+    z-index: 0;
+    -webkit-mask-image: linear-gradient(to right, transparent 0%, black 45%, black 100%);
+    mask-image: linear-gradient(to right, transparent 0%, black 45%, black 100%);
+  }
+
+  .hero .content {
+    position: relative;
+    z-index: 2;
   }
 
   .hero-img-fade {

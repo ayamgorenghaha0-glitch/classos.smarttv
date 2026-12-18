@@ -20,7 +20,7 @@
   }
   let { cues, time, playing, height = 168, fill = false }: Props = $props();
 
-  const LINE_H = 40; // 26px teks × 1.54 — harus sama dengan CSS .line
+  const LINE_H = 50; // 28px teks × 1.8 — harus sama dengan CSS .line
 
   let viewport = $state<HTMLDivElement | null>(null);
   /** Tinggi aktual wadah (untuk mode fill); 0 = belum terukur. */
@@ -101,11 +101,11 @@
     transition: transform 320ms ease-out;
   }
   .line {
-    height: 40px; /* LINE_H */
+    height: 50px; /* LINE_H */
     display: flex;
     align-items: center;
-    font-size: 1.625rem;
-    line-height: 1.54;
+    font-size: 1.75rem;
+    line-height: 1.8;
     font-weight: 600;
     color: rgba(255, 255, 255, 0.5);
     white-space: nowrap;

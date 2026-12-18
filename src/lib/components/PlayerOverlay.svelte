@@ -2,6 +2,7 @@
   import { onDestroy, tick } from 'svelte';
   import CategoryArt from './CategoryArt.svelte';
   import Icon from './Icon.svelte';
+  import SmartImage from './SmartImage.svelte';
   import LyricsScroller from './LyricsScroller.svelte';
   import { SIM_SCRIPTS } from '../data/mockContent';
   import { planFor } from '../data/learnSession';
@@ -158,12 +159,12 @@
   // ---------------- Mode: Belajar Artikel StikerNews (W6: Question/Quiz/Slides/Proyek) ----------------
   type BelajarTab = 'question' | 'quiz' | 'slides' | 'proyek';
   const BELAJAR_TABS: { id: BelajarTab; label: string }[] = [
-    { id: 'question', label: 'Question' },
-    { id: 'quiz', label: 'Quiz' },
     { id: 'slides', label: 'Slide' },
+    { id: 'question', label: 'Pertanyaan' },
+    { id: 'quiz', label: 'Kuis' },
     { id: 'proyek', label: 'Proyek' }
   ];
-  let belajarTab = $state<BelajarTab>('question');
+  let belajarTab = $state<BelajarTab>('slides');
   const belajarCoverSrc = $derived(
     (item as unknown as Record<string, string | undefined> | null)?.thumbnail ||
       (item as unknown as Record<string, string | undefined> | null)?.coverUrl ||
@@ -221,9 +222,23 @@
     questionRevealed = false;
   }
 
-  /** Baris fokus tab (paling bawah): 0=× Tutup, 1(+quiz 2 / slide 2,3)=kontrol, terakhir=tab. */
+  /** Jumlah opsi jawaban soal quiz yang sedang aktif. */
+  const belajarQuizOptsLen = $derived(
+    learnPlan.questions[learnQIdx]?.options.length ?? 2
+  );
+  /** Opsi dirender grid 2 kolom (.quiz-opts) → tiap baris fokus memuat maks 2 opsi. */
+  const belajarQuizOptRows = $derived(Math.max(1, Math.ceil(belajarQuizOptsLen / 2)));
+  /** Baris fokus tombol "Soal Berikutnya/Selesai" (muncul saat jawaban terungkap). */
+  const belajarQuizRevealedRow = $derived(1 + belajarQuizOptRows);
+  /** Baris fokus tab (paling bawah): 0=× Tutup, kontrol per tab, terakhir=tab.
+   *  Question: stepper / Lihat Jawaban / tab → tab di baris 3.
+   *  Quiz: opsi (2-kolom per baris) / [Berikutnya] / tab. */
   const belajarTabsRow = $derived(
-    belajarTab === 'quiz' ? (learnRevealed !== null ? 3 : 2) : 2
+    belajarTab === 'question'
+      ? 3
+      : belajarTab === 'quiz'
+        ? belajarQuizRevealedRow + (learnRevealed !== null ? 1 : 0)
+        : 2
   );
   const belajarProjectSteps = $derived.by(() => {
     if (!item) return [];
@@ -286,7 +301,7 @@
   // Grid: [× Tutup] / [kontrol tab aktif] / (quiz terungkap: [Berikutnya]) / [4 tab bawah].
   $effect(() => {
     if (mode === 'belajar' && prevOverlayMode !== 'belajar') {
-      belajarTab = 'question';
+      belajarTab = 'slides';
       questionRevealed = false;
       belajarQIdx = 0;
       learnQIdx = 0;
@@ -294,14 +309,25 @@
       learnScore = 0;
       simCursor = 0;
       simPhase = 'play';
+      // Tab awal = Slide: fokus mendarat di stage (baris 1), sama seperti saat tab dipilih.
+      void tick().then(() => onFocusCell(1, 0));
     }
     prevOverlayMode = mode;
     if (mode !== 'belajar') return;
     if (belajarTab === 'question') {
-      onUpdateLayout([1, 3, 4]);
+      // [× Tutup] / [< > stepper soal] / [Lihat Jawaban] / [4 tab] — urutan visual.
+      onUpdateLayout([1, 2, 1, 4]);
     } else if (belajarTab === 'quiz') {
-      const optsLen = learnPlan.questions[learnQIdx]?.options.length ?? 2;
-      onUpdateLayout(learnRevealed !== null ? [1, optsLen, 1, 4] : [1, optsLen, 4]);
+      // Opsi quiz = grid visual 2 kolom → pecah jadi baris fokus 2-kolom agar
+      // ArrowUp/Down berpindah antar baris opsi seperti di layar.
+      // [× Tutup] / [opsi 2-kolom …] / [Berikutnya?] / [4 tab]
+      const rows: number[] = [1];
+      for (let i = 0; i < belajarQuizOptsLen; i += 2) {
+        rows.push(Math.min(2, belajarQuizOptsLen - i));
+      }
+      if (learnRevealed !== null) rows.push(1);
+      rows.push(4);
+      onUpdateLayout(rows);
     } else if (belajarTab === 'slides') {
       // Book Mode: baris 0 = × Tutup, baris 1 = stage, baris 2 = 4 tab bawah.
       onUpdateLayout([1, 1, 4]);
@@ -368,11 +394,34 @@
   const isStikerNews = $derived(
     isNews && (info?.category ?? '').toLowerCase().includes('stikernews')
   );
-  // Baris aksi pemutar: [Report?] [Belajar (berita)] [Insight/Podcast | Music Info/Lirik].
-  const belajarCol = $derived(isStikerNews ? 1 : 0);
-  const playerGrid = $derived(
-    isNews ? (isStikerNews ? [1, 4, 5] : [1, 3, 5]) : [1, 2, 5]
-  );
+  /** Badge kategori format "StikerNews · n" (nomor episode) — disembunyikan di semua mode. */
+  function isEpisodeCategory(cat: string | undefined | null): boolean {
+    return !!cat && /^stikernews\s*·/i.test(cat.trim());
+  }
+  type MusicTab = 'info' | 'lyrics';
+  let musicTab = $state<MusicTab>('lyrics');
+
+  // Baris aksi pemutar (kiri→kanan): [Report?] [Insight/Podcast | Music Info/Lirik] [Belajar].
+  const insightCol = $derived(isStikerNews ? 1 : 0);
+  const belajarCol = $derived(isNews ? insightCol + 2 : 0);
+  /** Panel lirik menjadi baris fokus tersendiri saat tab Lirik aktif dan lirik tersedia.
+   *  Konten news tidak pernah memakai tab lirik — "lyrics"-nya adalah transkrip artikel. */
+  const lyricsRowActive = $derived(!isNews && hasLyrics && musicTab === 'lyrics');
+  /** Mode Podcast (StikerNews): area teks diganti visualizer + kontrol kecepatan. */
+  const isPodcastView = $derived(isNews && player.newsMode === 'podcast');
+  const PODCAST_RATES = [1, 1.25, 1.5] as const;
+  const playerGrid = $derived.by(() => {
+    const action = isNews ? (isStikerNews ? 4 : 3) : 2;
+    // Urutan = tata letak visual atas→bawah:
+    // [× Tutup] / [konten: lirik|kecepatan]? / [aksi] / [transport 3 kolom]
+    if (lyricsRowActive) return [1, 1, action, 3];
+    if (isPodcastView) return [1, 3, action, 3];
+    return [1, action, 3];
+  });
+  const transportRowIdx = $derived(playerGrid.length - 1);
+  const actionRowIdx = $derived(playerGrid.length - 2);
+  const lyricsFocusRow = $derived(lyricsRowActive ? 1 : -1);
+  const speedRowIdx = $derived(isPodcastView ? 1 : -1);
 
   /** MediaItem sintesis dari track player untuk membuka modal Belajar dari pemutar. */
   function belajarItemFromPlayer(): MediaItem | null {
@@ -408,11 +457,72 @@
     const belajarItem = belajarItemFromPlayer();
     if (belajarItem) onOpenBelajar(belajarItem, true);
   }
-  type MusicTab = 'info' | 'lyrics';
-  let musicTab = $state<MusicTab>('lyrics');
 
+  // ---------------- Pemetaan spasial baris aksi/lirik ↔ transport ----------------
+  // Baris aksi (.mode-row), panel lirik (.lyrics-host), dan transport
+  // (.transport-row) punya jumlah & lebar berbeda, jadi indeks kolom tidak bisa
+  // dipetakan 1:1. Petakan via posisi horizontal nyata (getBoundingClientRect)
+  // agar ArrowUp/Down mendarat di tombol yang tepat di atas/bawahnya secara visual.
+  let overlayEl = $state<HTMLElement | undefined>(undefined);
+
+  function playerRowSelector(row: number): string {
+    if (row === transportRowIdx) return '.transport-row .obtn';
+    if (row === lyricsFocusRow) return '.lyrics-host';
+    if (row === speedRowIdx) return '.podcast-speed .spd';
+    return '.mode-row .mbtn';
+  }
+
+  function mapActionTransportCol(fromRow: number, toRow: number, col: number): number {
+    const root = overlayEl;
+    if (!root) return Math.min(col, (playerGrid[toRow] ?? 1) - 1);
+    const fromEls = Array.from(root.querySelectorAll<HTMLElement>(playerRowSelector(fromRow)));
+    const toEls = Array.from(root.querySelectorAll<HTMLElement>(playerRowSelector(toRow)));
+    const fromEl = fromEls[col];
+    if (!fromEl || toEls.length === 0) return Math.min(col, toEls.length - 1);
+    const fr = fromEl.getBoundingClientRect();
+    const cx = fr.left + fr.width / 2;
+    let best = 0;
+    let bestDist = Infinity;
+    toEls.forEach((el, i) => {
+      const r = el.getBoundingClientRect();
+      const d = Math.abs(r.left + r.width / 2 - cx);
+      if (d < bestDist) {
+        bestDist = d;
+        best = i;
+      }
+    });
+    return best;
+  }
+
+  function handleOverlayKeydownCapture(event: KeyboardEvent): void {
+    handleReportKeydown(event);
+    if (event.defaultPrevented) return;
+    handlePlayerGridKeydown(event);
+  }
+
+  function handlePlayerGridKeydown(event: KeyboardEvent): void {
+    if (mode !== 'player' || reportOpen) return;
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    const toRow = event.key === 'ArrowUp' ? overlayRow - 1 : overlayRow + 1;
+    // Semua transisi vertikal antar baris konten (≥1) dipetakan spasial;
+    // baris Tutup (0) dan gerakan lain diteruskan ke focusManager.
+    if (overlayRow < 1 || toRow < 1) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onFocusCell(toRow, mapActionTransportCol(overlayRow, toRow, overlayCol));
+  }
   $effect(() => {
     if (mode === 'player') onUpdateLayout(playerGrid);
+  });
+
+  // Fokus awal modal pemutar: selalu ke tombol Putar (baris transport, kolom 1)
+  // setiap kali modal dibuka atau trek baru dimuat — bukan saat ganti mode/tab.
+  let lastPlayerFocusKey = '';
+  $effect(() => {
+    const key = `${mode}:${info?.id ?? ''}`;
+    if (key === lastPlayerFocusKey) return;
+    lastPlayerFocusKey = key;
+    if (mode === 'player' && info) onFocusCell(playerGrid.length - 1, 1);
   });
 
   $effect(() => {
@@ -589,12 +699,20 @@
         return;
       }
       if (belajarTab === 'question') {
-        if (overlayCol === 0) belajarQuestionMove(-1);
-        else if (overlayCol === 2) belajarQuestionMove(1);
-        else questionRevealed = !questionRevealed;
+        if (overlayRow === 1) {
+          if (overlayCol === 0) belajarQuestionMove(-1);
+          else belajarQuestionMove(1);
+        } else {
+          questionRevealed = !questionRevealed;
+        }
       } else if (belajarTab === 'quiz') {
-        if (overlayRow === 1) pickQuizOption(overlayCol);
-        else if (overlayRow === 2 && overlayCol === 0) nextBelajarQuiz();
+        // Opsi = grid 2 kolom: baris 1..optRows, kolom = i % 2.
+        if (overlayRow >= 1 && overlayRow <= belajarQuizOptRows) {
+          const optIdx = (overlayRow - 1) * 2 + overlayCol;
+          if (optIdx < belajarQuizOptsLen) pickQuizOption(optIdx);
+        } else if (overlayRow === belajarQuizRevealedRow && overlayCol === 0) {
+          nextBelajarQuiz();
+        }
       } else if (belajarTab === 'slides') {
         if (overlayRow === 1) belajarSlideMove(1);
       } else if (belajarTab === 'proyek') {
@@ -643,31 +761,32 @@
     if (mode === 'player') {
       if (overlayRow === 0) {
         onClose();
-      } else if (overlayRow === 1) {
+      } else if (overlayRow === actionRowIdx) {
         if (isStikerNews && overlayCol === 0) {
           openReportModal();
         } else if (isNews && overlayCol === belajarCol) {
           openBelajarFromPlayer();
         } else {
-          const tabBase = isNews ? belajarCol + 1 : 0;
-          const tabCol = overlayCol - tabBase;
-          if (isNews && !hasLyrics) player.setNewsMode(tabCol === 0 ? 'insight' : 'podcast');
+          const tabCol = overlayCol - insightCol;
+          if (isNews) player.setNewsMode(tabCol === 0 ? 'insight' : 'podcast');
           else musicTab = tabCol === 0 ? 'info' : 'lyrics';
         }
-      } else if (overlayRow === 2) {
-        if (overlayCol === 0) player.seek(player.time - 10);
-        else if (overlayCol === 1) player.prev();
-        else if (overlayCol === 2) player.toggle();
-        else if (overlayCol === 3) player.next();
-        else if (overlayCol === 4) player.seek(player.time + 10);
+      } else if (overlayRow === lyricsFocusRow) {
+        player.toggle();
+      } else if (overlayRow === speedRowIdx) {
+        player.setPlaybackRate(PODCAST_RATES[overlayCol] ?? 1);
+      } else if (overlayRow === transportRowIdx) {
+        if (overlayCol === 0) player.prev();
+        else if (overlayCol === 1) player.toggle();
+        else if (overlayCol === 2) player.next();
       }
     }
   }
 </script>
 
-<svelte:window onkeydowncapture={handleReportKeydown} />
+<svelte:window onkeydowncapture={handleOverlayKeydownCapture} />
 
-<div class="overlay" role="dialog" aria-modal="true" aria-label="Layar Penuh ClassOS">
+<div class="overlay" bind:this={overlayEl} role="dialog" aria-modal="true" aria-label="Layar Penuh ClassOS">
   {#if mode === 'exit'}
     <div class="exit-box">
       <div class="exit-icon">
@@ -705,7 +824,7 @@
       <div class="detail-body">
         <div class="detail-pills">
           {#if item.badge}<span class="pill-gold">{item.badge}</span>{/if}
-          <span class="pill-dark">{item.category}</span>
+          {#if !isEpisodeCategory(item.category)}<span class="pill-dark">{item.category}</span>{/if}
           <span class="pill-dark"><Icon name="clock" size={14} /> {item.duration}</span>
         </div>
         <h2>{item.title}</h2>
@@ -791,10 +910,10 @@
       <div class="belajar-grid" class:slides-active={belajarTab === 'slides'}>
         <aside class="belajar-card" style:background={item.theme.gradient}>
           {#if coverSrc && !coverImgFailed}
-            <img class="belajar-cover-img" src={coverSrc} alt={item.title} onerror={() => (coverImgFailed = true)} />
+            <SmartImage src={coverSrc} alt={item.title} onerror={() => (coverImgFailed = true)} />
             <div class="belajar-cover-shade" aria-hidden="true"></div>
           {/if}
-          <span class="pill-dark belajar-card-top">{item.category}</span>
+          {#if !isEpisodeCategory(item.category)}<span class="pill-dark belajar-card-top">{item.category}</span>{/if}
           <div class="belajar-card-icon belajar-card-top">
             {#if !(coverSrc && !coverImgFailed)}
               <Icon name={item.theme.icon} size={110} strokeWidth={1.3} />
@@ -833,9 +952,9 @@
                 <button
                   type="button"
                   class="bstep"
-                  class:focused={overlayRow === 1 && overlayCol === 2}
+                  class:focused={overlayRow === 1 && overlayCol === 1}
                   onclick={() => belajarQuestionMove(1)}
-                  onmouseenter={() => onFocusCell(1, 2)}
+                  onmouseenter={() => onFocusCell(1, 1)}
                   aria-label="Soal berikutnya"
                 >
                   <Icon name="chevRight" size={20} />
@@ -851,9 +970,9 @@
             <button
               type="button"
               class="obtn primary belajar-reveal"
-              class:focused={overlayRow === 1 && overlayCol === 1}
+              class:focused={overlayRow === 2 && overlayCol === 0}
               onclick={() => (questionRevealed = !questionRevealed)}
-              onmouseenter={() => onFocusCell(1, 1)}
+              onmouseenter={() => onFocusCell(2, 0)}
             >
               <Icon name={questionRevealed ? 'close' : 'bulb'} size={18} />
               {questionRevealed ? 'Sembunyikan Jawaban' : 'Lihat Jawaban'}
@@ -867,14 +986,16 @@
                 {#each bq?.options ?? [] as opt, i (opt)}
                   {@const isCorrect = learnRevealed !== null && bq && i === bq.answer}
                   {@const isWrong = learnRevealed === i && bq && i !== bq.answer}
+                  {@const optRow = 1 + Math.floor(i / 2)}
+                  {@const optCol = i % 2}
                   <button
                     type="button"
                     class="qopt"
                     class:correct={isCorrect}
                     class:wrong={isWrong}
-                    class:focused={overlayRow === 1 && overlayCol === i}
+                    class:focused={overlayRow === optRow && overlayCol === optCol}
                     onclick={() => pickQuizOption(i)}
-                    onmouseenter={() => onFocusCell(1, i)}
+                    onmouseenter={() => onFocusCell(optRow, optCol)}
                   >
                     <span class="qletter">{String.fromCharCode(65 + i)}</span>
                     <span class="qtext">{opt}</span>
@@ -886,9 +1007,9 @@
               <button
                 type="button"
                 class="obtn primary belajar-reveal"
-                class:focused={overlayRow === 2 && overlayCol === 0}
+                class:focused={overlayRow === belajarQuizRevealedRow && overlayCol === 0}
                 onclick={nextBelajarQuiz}
-                onmouseenter={() => onFocusCell(2, 0)}
+                onmouseenter={() => onFocusCell(belajarQuizRevealedRow, 0)}
               >
                 <Icon name="chevRight" size={18} />
                 {learnQIdx < learnTotalQ - 1 ? 'Soal Berikutnya' : 'Selesai'}
@@ -909,6 +1030,10 @@
                     style:background={item.theme.gradient}
                     aria-hidden={far}
                   >
+                    {#if !far && coverSrc && !coverImgFailed}
+                      <SmartImage src={coverSrc} alt="" onerror={() => (coverImgFailed = true)} />
+                      <div class="slide-bg-shade" aria-hidden="true"></div>
+                    {/if}
                     <div class="slide-orb book-orb" aria-hidden="true">
                       <Icon name={step.icon} size={120} strokeWidth={1.3} />
                     </div>
@@ -1073,7 +1198,7 @@
             <div class="lv-orb">
               <Icon name={item?.theme.icon ?? 'cap'} size={98} strokeWidth={1.3} />
             </div>
-            <span class="pill-dark">{item?.category ?? 'Belajar Interaktif'}</span>
+            {#if !isEpisodeCategory(item?.category)}<span class="pill-dark">{item?.category ?? 'Belajar Interaktif'}</span>{/if}
           </div>
           <div class="lv-copy">
             <span class="pill-gold">NARASI AUDIO AKTIF</span>
@@ -1209,13 +1334,13 @@
       {/if}
     </div>
   {:else if mode === 'player' && info}
-    {@const newsTabs = isNews && !hasLyrics}
-    {@const transportRow = 2}
-    {@const tabBase = isNews ? belajarCol + 1 : 0}
+    {@const newsTabs = isNews}
+    {@const transportRow = transportRowIdx}
+    {@const tabBase = insightCol}
     <div class="player-shell">
       <div class="cover-col" class:is-playing={playing} style:background={info.gradient ?? 'linear-gradient(145deg, #1b2260, #6d28d9)'}>
         {#if info.thumbnail || info.coverUrl || info.image || info.artwork || info.imageUrl}
-          <img src={info.thumbnail || info.coverUrl || info.image || info.artwork || info.imageUrl} alt={info.title} style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" onerror={(e) => { (e.currentTarget as HTMLElement).style.display = 'none'; }} />
+          <SmartImage src={info.thumbnail || info.coverUrl || info.image || info.artwork || info.imageUrl || ''} alt={info.title} />
         {/if}
         <div class="cover-ring"></div>
         {#if !(info.thumbnail || info.coverUrl || info.image || info.artwork || info.imageUrl)}
@@ -1237,7 +1362,7 @@
         <div class="p-top">
           <div class="detail-pills">
             <span class="pill-violet">{isNews ? 'StikerNews' : 'Lagu Edukasi'}</span>
-            {#if info.category}<span class="pill-dark">{info.category}</span>{/if}
+            {#if info.category && !isStikerNews && info.category.toLowerCase() !== (isNews ? 'stikernews' : 'lagu edukasi')}<span class="pill-dark">{info.category}</span>{/if}
           </div>
           <button
             type="button"
@@ -1257,15 +1382,47 @@
 
         <div class="p-dynamic">
           {#if newsTabs}
-            <div class="karaoke-box">
-              <p class="karaoke-text">
-                {#each words as w, idx (idx)}
-                  <span class:active={idx === activeWordIdx} class:passed={idx < activeWordIdx}>{w}</span>{' '}
-                {/each}
-              </p>
-            </div>
+            {#if player.newsMode === 'podcast'}
+              <div class="podcast-stage">
+                <div class="podcast-eq" class:paused={!playing} aria-hidden="true">
+                  {#each [0.9, 0.6, 1.1, 0.75, 1, 0.85, 0.7, 1.05, 0.8, 0.95] as h, i (i)}
+                    <span style={`--h:${h}; --d:${i * 90}ms`}></span>
+                  {/each}
+                </div>
+                <p class="podcast-status">{player.podcastAudioMissing ? 'Audio podcast belum tersedia' : playing ? 'Sedang Memutar Podcast' : 'Podcast Dijeda'}</p>
+                <p class="podcast-time">{fmtTime(player.time)}<span class="sep"> / </span>{fmtTime(player.duration)}</p>
+                <div class="podcast-speed">
+                  {#each PODCAST_RATES as rate, i (rate)}
+                    <button
+                      type="button"
+                      class="spd"
+                      class:selected={Math.abs(player.playbackRate - rate) < 0.01}
+                      class:focused={overlayRow === speedRowIdx && overlayCol === i}
+                      onclick={() => player.setPlaybackRate(rate)}
+                      onmouseenter={() => speedRowIdx >= 0 && onFocusCell(speedRowIdx, i)}
+                    >
+                      {rate}x
+                    </button>
+                  {/each}
+                </div>
+              </div>
+            {:else}
+              <div class="karaoke-box">
+                <p class="karaoke-text">
+                  {#each words as w, idx (idx)}
+                    <span class:active={idx === activeWordIdx} class:passed={idx < activeWordIdx}>{w}</span>{' '}
+                  {/each}
+                </p>
+              </div>
+            {/if}
           {:else if musicTab === 'lyrics' && hasLyrics}
-            <LyricsScroller fill cues={info.lyrics ?? []} time={player.time} {playing} height={260} />
+            <div
+              class="lyrics-host"
+              class:focused={overlayRow === lyricsFocusRow}
+              onmouseenter={() => lyricsFocusRow >= 0 && onFocusCell(lyricsFocusRow, 0)}
+            >
+              <LyricsScroller fill cues={info.lyrics ?? []} time={player.time} {playing} height={260} />
+            </div>
           {:else}
             <div class="karaoke-box">
               <p class="karaoke-text">
@@ -1280,22 +1437,11 @@
               <button
                 type="button"
                 class="mbtn report-btn"
-                class:focused={overlayRow === 1 && overlayCol === 0}
+                class:focused={overlayRow === actionRowIdx && overlayCol === 0}
                 onclick={openReportModal}
-                onmouseenter={() => onFocusCell(1, 0)}
+                onmouseenter={() => onFocusCell(actionRowIdx, 0)}
               >
-                🏳 Report
-              </button>
-            {/if}
-            {#if isNews}
-              <button
-                type="button"
-                class="mbtn belajar-mbtn"
-                class:focused={overlayRow === 1 && overlayCol === belajarCol}
-                onclick={openBelajarFromPlayer}
-                onmouseenter={() => onFocusCell(1, belajarCol)}
-              >
-                <Icon name="cap" size={16} /> Belajar
+                🚩 Laporkan
               </button>
             {/if}
             {#if newsTabs}
@@ -1303,42 +1449,53 @@
                 type="button"
                 class="mbtn"
                 class:selected={player.newsMode === 'insight'}
-                class:focused={overlayRow === 1 && overlayCol === tabBase}
+                class:focused={overlayRow === actionRowIdx && overlayCol === tabBase}
                 onclick={() => player.setNewsMode('insight')}
-                onmouseenter={() => onFocusCell(1, tabBase)}
+                onmouseenter={() => onFocusCell(actionRowIdx, tabBase)}
               >
-                Insight Ringkas
+                Ringkasan
               </button>
               <button
                 type="button"
                 class="mbtn"
                 class:selected={player.newsMode === 'podcast'}
-                class:focused={overlayRow === 1 && overlayCol === tabBase + 1}
+                class:focused={overlayRow === actionRowIdx && overlayCol === tabBase + 1}
                 onclick={() => player.setNewsMode('podcast')}
-                onmouseenter={() => onFocusCell(1, tabBase + 1)}
+                onmouseenter={() => onFocusCell(actionRowIdx, tabBase + 1)}
               >
-                Mode Podcast
+                Podcast
               </button>
             {:else}
               <button
                 type="button"
                 class="mbtn"
                 class:selected={musicTab === 'info'}
-                class:focused={overlayRow === 1 && overlayCol === tabBase}
+                class:focused={overlayRow === actionRowIdx && overlayCol === tabBase}
                 onclick={() => (musicTab = 'info')}
-                onmouseenter={() => onFocusCell(1, tabBase)}
+                onmouseenter={() => onFocusCell(actionRowIdx, tabBase)}
               >
-                Music Info
+                Info Musik
               </button>
               <button
                 type="button"
                 class="mbtn"
                 class:selected={musicTab === 'lyrics'}
-                class:focused={overlayRow === 1 && overlayCol === tabBase + 1}
+                class:focused={overlayRow === actionRowIdx && overlayCol === tabBase + 1}
                 onclick={() => (musicTab = 'lyrics')}
-                onmouseenter={() => onFocusCell(1, tabBase + 1)}
+                onmouseenter={() => onFocusCell(actionRowIdx, tabBase + 1)}
               >
                 Lirik
+              </button>
+            {/if}
+            {#if isNews}
+              <button
+                type="button"
+                class="mbtn belajar-mbtn"
+                class:focused={overlayRow === actionRowIdx && overlayCol === belajarCol}
+                onclick={openBelajarFromPlayer}
+                onmouseenter={() => onFocusCell(actionRowIdx, belajarCol)}
+              >
+                <Icon name="cap" size={16} /> Belajar
               </button>
             {/if}
           </div>
@@ -1356,26 +1513,17 @@
               type="button"
               class="obtn secondary"
               class:focused={overlayRow === transportRow && overlayCol === 0}
-              onclick={() => player.seek(player.time - 10)}
+              onclick={() => player.prev()}
               onmouseenter={() => onFocusCell(transportRow, 0)}
             >
-              <Icon name="chevLeft" size={18} /> -10 dtk
-            </button>
-            <button
-              type="button"
-              class="obtn secondary"
-              class:focused={overlayRow === transportRow && overlayCol === 1}
-              onclick={() => player.prev()}
-              onmouseenter={() => onFocusCell(transportRow, 1)}
-            >
-              <Icon name="skipBack" size={18} /> Prev
+              <Icon name="skipBack" size={18} /> Sebelumnya
             </button>
             <button
               type="button"
               class="obtn primary"
-              class:focused={overlayRow === transportRow && overlayCol === 2}
+              class:focused={overlayRow === transportRow && overlayCol === 1}
               onclick={() => player.toggle()}
-              onmouseenter={() => onFocusCell(transportRow, 2)}
+              onmouseenter={() => onFocusCell(transportRow, 1)}
             >
               <Icon name={playing ? 'pause' : 'play'} size={20} />
               {playing ? 'Jeda' : 'Putar'}
@@ -1383,20 +1531,11 @@
             <button
               type="button"
               class="obtn secondary"
-              class:focused={overlayRow === transportRow && overlayCol === 3}
+              class:focused={overlayRow === transportRow && overlayCol === 2}
               onclick={() => player.next()}
-              onmouseenter={() => onFocusCell(transportRow, 3)}
+              onmouseenter={() => onFocusCell(transportRow, 2)}
             >
-              <Icon name="skipForward" size={18} /> Next
-            </button>
-            <button
-              type="button"
-              class="obtn secondary"
-              class:focused={overlayRow === transportRow && overlayCol === 4}
-              onclick={() => player.seek(player.time + 10)}
-              onmouseenter={() => onFocusCell(transportRow, 4)}
-            >
-              +10 dtk <Icon name="chevRight" size={18} />
+              <Icon name="skipForward" size={18} /> Berikutnya
             </button>
           </div>
         </div>
@@ -1410,7 +1549,7 @@
         <header class="rm-head">
           <span class="rm-flag" aria-hidden="true">🚩</span>
           <div class="rm-titles">
-            <h3>Report Konten</h3>
+            <h3>Laporkan Konten</h3>
             <p>Laporkan jika konten edukasi ClassOS mengandung kesalahan/keliru.</p>
           </div>
           <button
@@ -1730,7 +1869,7 @@
     inset: 0;
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
   }
   .belajar-cover-shade {
     position: absolute;
@@ -1738,6 +1877,15 @@
     background: linear-gradient(180deg, rgba(10, 14, 35, 0.35) 0%, rgba(10, 14, 35, 0.72) 78%);
   }
   .belajar-card-top { position: relative; z-index: 1; }
+  .slide-bg-shade {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: rgba(10, 14, 35, 0.72);
+  }
+  .book-card > .book-orb,
+  .book-card > .book-copy { position: relative; z-index: 2; }
+  .book-card > .slide-progress { z-index: 2; }
 
   .belajar-card {
     position: relative;
@@ -2629,6 +2777,24 @@
     display: none;
   }
 
+  .lyrics-host {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-radius: 16px;
+  }
+
+  .lyrics-host.focused {
+    outline: 3px solid var(--focus);
+    outline-offset: 3px;
+  }
+
+  .lyrics-host :global(.lyrics) {
+    flex: 1;
+    min-height: 0;
+  }
+
   .karaoke-text {
     font-size: 1.5rem;
     line-height: 1.5;
@@ -2732,8 +2898,100 @@
 
   .transport-row {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     gap: 12px;
+  }
+
+  /* Mode Podcast — audio-only: visualizer + status + kontrol kecepatan */
+  .podcast-stage {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+  }
+
+  .podcast-eq {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    height: 110px;
+  }
+
+  .podcast-eq span {
+    width: 14px;
+    height: calc(var(--h) * 100%);
+    border-radius: 999px;
+    background: linear-gradient(180deg, var(--violet-2), var(--violet));
+    transform-origin: bottom;
+    animation: podcastBar 1.1s ease-in-out var(--d) infinite alternate;
+  }
+
+  .podcast-eq.paused span {
+    animation: none;
+    height: 10px;
+    opacity: 0.45;
+  }
+
+  @keyframes podcastBar {
+    from {
+      transform: scaleY(0.25);
+    }
+    to {
+      transform: scaleY(1);
+    }
+  }
+
+  .podcast-status {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 800;
+    color: #fff;
+  }
+
+  .podcast-time {
+    margin: 0;
+    font-size: 2.125rem;
+    font-weight: 800;
+    color: var(--gold);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .podcast-time .sep {
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .podcast-speed {
+    display: flex;
+    gap: 12px;
+  }
+
+  .spd {
+    height: 44px;
+    padding: 0 22px;
+    border-radius: 999px;
+    font-size: 1.0625rem;
+    font-weight: 800;
+    color: var(--muted);
+    background: rgba(255, 255, 255, 0.08);
+    border: 2px solid transparent;
+    cursor: pointer;
+  }
+
+  .spd.selected {
+    color: #fff;
+    background: rgba(139, 92, 246, 0.28);
+    border-color: var(--violet);
+  }
+
+  .spd.focused,
+  .spd:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+    border-color: #fff;
   }
 
   /* Report Konten Modal */

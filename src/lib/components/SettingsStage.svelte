@@ -45,6 +45,17 @@
   let testResult = $state('');
   let testTimer: ReturnType<typeof setTimeout> | undefined;
 
+  let rootEl = $state<HTMLElement | null>(null);
+  // D-Pad: pastikan sel fokus selalu terlihat (scroll panel bila perlu).
+  $effect(() => {
+    if (!active) return;
+    void focusedRow;
+    void focusedSide;
+    void focusedItem;
+    const target = rootEl?.querySelector<HTMLElement>('.focused');
+    target?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
+
   function pickProfile(id: ProfileId): void {
     if (id === 'add') {
       onNotify('Tambah profil segera hadir');
@@ -141,7 +152,7 @@
   onDestroy(() => clearTimeout(testTimer));
 </script>
 
-<section class="settings" aria-label="Pengaturan">
+<section class="settings" bind:this={rootEl} aria-label="Pengaturan">
   <header class="s-head">
     <div class="s-title">
       <Icon name="gear" size={30} />
@@ -531,6 +542,10 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
   }
 
   h2 {

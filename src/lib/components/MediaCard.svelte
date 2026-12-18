@@ -157,7 +157,7 @@
   .thumb {
     position: relative;
     width: 100%;
-    height: 158px;
+    aspect-ratio: 1 / 1;
     border-radius: 12px;
     overflow: hidden;
     background: var(--panel);

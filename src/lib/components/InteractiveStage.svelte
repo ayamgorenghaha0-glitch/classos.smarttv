@@ -157,6 +157,21 @@
     if (row === 4 && charViewportW > 0) charOffsetX = computeCharOffset(col);
   }
 
+  // Sinkronisasi dua arah: saat focusManager menggerakkan zona hero dari luar
+  // (ArrowUp dari baris konten, ArrowDown dari TopBar, ArrowRight dari Sidebar),
+  // characterFocus internal harus ikut berpindah agar highlight terlihat.
+  // Nilai sudah di-clamp per-baris oleh focusManager; di sini di-clamp ulang
+  // defensif (baris habit 0-3 = 2 kolom, baris karakter 4 = N kartu).
+  $effect(() => {
+    if (!heroActive || mode !== 'character') return;
+    const row = Math.max(0, Math.min(4, heroRow));
+    const maxCol = row === 4 ? CHARACTER_CARDS.length - 1 : 1;
+    const col = Math.max(0, Math.min(maxCol, heroCol));
+    if (characterFocus.row === row && characterFocus.col === col) return;
+    characterFocus = { row, col };
+    if (row === 4 && charViewportW > 0) charOffsetX = computeCharOffset(col);
+  });
+
   function playCharacterStory(index: number): void {
     const character = CHARACTER_CARDS[index];
     if (!character) throw new RangeError(`Karakter tidak ditemukan: ${index}`);
@@ -196,6 +211,9 @@
     if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
     if (event.key === 'ArrowLeft' && characterFocus.col === 0) return;
     if (event.key === 'ArrowUp' && characterFocus.row === 0) return;
+    // Baris terbawah grid Karakter: serahkan ke focusManager (bisa turun ke
+    // baris konten di bawah bila katalog 'character' terisi via API).
+    if (event.key === 'ArrowDown' && characterFocus.row === 4) return;
 
     event.preventDefault();
     event.stopPropagation();

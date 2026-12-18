@@ -1,2 +1,19 @@
-.env
 node_modules/
+# dist/ sengaja tidak di-ignore: hasil build ikut di-commit
+dist-ssr/
+build/
+
+.env
+.env.local
+.env.*.local
+
+# File Log & Cache
+*.log
+npm-debug.log*
+.vite/
+.cache/
+
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json

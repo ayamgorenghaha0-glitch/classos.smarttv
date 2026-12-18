@@ -738,6 +738,6 @@
   .chan-pill.on { background: var(--gold); color: #1e1b4b; border-color: #fff; }
   .api-card { overflow: hidden; padding: 0; }
   .api-card .ecard-open { padding: 14px 16px 12px; }
-  .api-thumb { width: 100%; height: 120px; object-fit: cover; border-radius: 12px; flex-shrink: 0; }
+  .api-thumb { width: 100%; height: 120px; object-fit: contain; border-radius: 12px; flex-shrink: 0; }
   .load-more { justify-self: center; min-height: 56px; padding: 0 32px; font-size: 1.125rem; }
 </style>

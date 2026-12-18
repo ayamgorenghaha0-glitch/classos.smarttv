@@ -14,6 +14,8 @@ export interface TrackSource {
   title: string;
   /** URL audio. Kosong = mode simulasi (tanpa berkas). */
   src?: string;
+  /** URL audio khusus mode Podcast (StikerNews). Kosong = "belum tersedia". */
+  podcastSrc?: string;
   /** Durasi dalam detik (untuk mode simulasi / fallback metadata). */
   duration: number;
   /** Opsional, dipakai bilah pemutar global & modal expanded. */
@@ -95,10 +97,14 @@ class AudioPlayer {
   /** Volume 0..1 dan status senyap. */
   volume = $state(0.8);
   muted = $state(false);
+  /** Kecepatan putar 0.5–2 (file audio & narasi TTS). */
+  playbackRate = $state(1);
   /** Status tampilan modal pemutar 2 kolom. */
   expanded = $state(false);
   /** Mode konten untuk StikerNews di ExpandedMediaModal. */
   newsMode = $state<NewsViewMode>('insight');
+  /** True saat mode Podcast aktif tapi trek tidak punya audio podcast tersendiri. */
+  podcastAudioMissing = $state(false);
   /** Mini player bar disembunyikan pengguna via tombol ×; load() baru menampilkannya lagi. */
   barDismissed = $state(false);
   /** Riwayat putar persisten (terbaru di [0], maks 6, tanpa duplikat id). */
@@ -157,6 +163,10 @@ class AudioPlayer {
     if (this.el) return this.el;
     const el = new Audio();
     el.preload = 'metadata';
+    el.onerror = () => {
+      const failed = el.currentSrc || el.src || '';
+      if (failed) console.error('[ClassOS player] Gagal memuat audio:', failed);
+    };
     this.el = el;
     return el;
   }
@@ -172,7 +182,7 @@ class AudioPlayer {
   private secondTick = (): void => {
     if (this.status !== 'playing') return;
     const el = this.el;
-    if (el && this.track?.src) {
+    if (el && this.activeSrc()) {
       this.time = el.currentTime;
       if (el.duration && isFinite(el.duration)) this.duration = el.duration;
     } else {
@@ -184,7 +194,7 @@ class AudioPlayer {
   private tick = (): void => {
     const el = this.el;
     if (this.status === 'playing') {
-      if (el && this.track?.src) {
+      if (el && this.activeSrc()) {
         this.time = el.currentTime;
         if (el.duration && isFinite(el.duration)) this.duration = el.duration;
       } else {
@@ -194,7 +204,7 @@ class AudioPlayer {
       if (this.time >= this.duration && this.duration > 0) {
         if (this.loop) {
           this.seek(0);
-          if (this.track?.src && this.el) void this.el.play().catch(() => (this.status = 'paused'));
+          if (this.activeSrc() && this.el) void this.el.play().catch(() => (this.status = 'paused'));
         } else if (this.queue.length > 1) {
           this.next();
           return;
@@ -234,11 +244,16 @@ class AudioPlayer {
     this.duration = track.duration;
     this.expanded = keepExpanded || autoplay;
 
+    this.podcastAudioMissing = false;
+    const src = this.activeSrc();
+    if (track.kind === 'news' && this.newsMode === 'podcast' && !track.podcastSrc && track.src) {
+      this.podcastAudioMissing = true;
+    }
     const el = this.ensureEl();
     el.volume = this.volume;
     el.muted = this.muted;
-    if (track.src) {
-      el.src = track.src;
+    if (src) {
+      el.src = src;
       el.currentTime = 0;
       try {
         el.load();
@@ -251,9 +266,9 @@ class AudioPlayer {
 
     // Hanya pemutaran nyata (autoplay) yang masuk riwayat; preload diam (autoplay=false) dikecualikan.
     if (autoplay) this.recordRecent(track);
-    this.status = autoplay ? 'playing' : 'paused';
-    if (autoplay) {
-      if (track.src) void el.play().catch(() => (this.status = 'paused'));
+    this.status = autoplay && !this.podcastAudioMissing ? 'playing' : 'paused';
+    if (autoplay && !this.podcastAudioMissing) {
+      if (src) void el.play().catch(() => (this.status = 'paused'));
       else this.speak();
       this.startLoop();
     }
@@ -274,14 +289,15 @@ class AudioPlayer {
   }
 
   play(): void {
-    if (!this.track) return;
+    if (!this.track || this.podcastAudioMissing) return;
     if (this.time >= this.duration && this.duration > 0) this.time = 0;
-    if (this.track.src && this.el) {
+    const src = this.activeSrc();
+    if (src && this.el) {
       this.el.currentTime = this.time;
       void this.el.play().catch(() => (this.status = 'paused'));
     }
     this.status = 'playing';
-    if (this.track.src) {
+    if (src) {
       this.stopSpeech();
     } else if (this.speaking) {
       this.resumeSpeech();
@@ -296,7 +312,7 @@ class AudioPlayer {
     if (this.status === 'playing') this.status = 'paused';
     this.el?.pause();
     this.clearTimer();
-    if (!this.track?.src && this.speaking) {
+    if (!this.activeSrc() && this.speaking) {
       try {
         window.speechSynthesis?.pause();
       } catch {
@@ -319,7 +335,10 @@ class AudioPlayer {
   private narrationText(): string {
     const t = this.track;
     if (!t) return '';
-    const body = (t.podcastText ?? t.description ?? '')
+    const body = (this.newsMode === 'podcast'
+      ? (t.podcastText ?? t.description ?? '')
+      : (t.description ?? t.podcastText ?? '')
+    )
       .replace(/(\.\.\.|…)\s*$/, '')
       .trim();
     return body ? `${t.title}. ${body}` : t.title;
@@ -332,7 +351,7 @@ class AudioPlayer {
     if (!text) return;
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'id-ID';
-    u.rate = 0.95;
+    u.rate = this.playbackRate;
     try {
       const idVoice = window.speechSynthesis
         .getVoices()
@@ -375,7 +394,7 @@ class AudioPlayer {
     const t = Math.max(0, Math.min(this.duration || 0, seconds));
     this.time = t;
     this.updateRecentProgress(t);
-    if (this.track?.src && this.el) {
+    if (this.activeSrc() && this.el) {
       try {
         this.el.currentTime = t;
       } catch {
@@ -419,6 +438,7 @@ class AudioPlayer {
     this.info = null;
     this.queue = [];
     this.expanded = false;
+    this.podcastAudioMissing = false;
   }
 
   /** Alias spec W6 untuk tombol X sidebar: berhenti total & bersihkan track aktif (dock hilang). */
@@ -440,8 +460,56 @@ class AudioPlayer {
     this.expanded = false;
   }
 
+  /** Sumber audio aktif sesuai mode tampilan: Podcast memakai podcastSrc khusus. */
+  private activeSrc(): string | undefined {
+    const t = this.track;
+    if (!t) return undefined;
+    if (t.kind === 'news' && this.newsMode === 'podcast') return t.podcastSrc;
+    return t.src;
+  }
+
+  /** Muat ulang elemen audio sesuai mode aktif: pause → reset → src baru → play. */
+  private reloadActiveAudio(autoplay: boolean): void {
+    this.stopAudioOnly();
+    this.time = 0;
+    this.podcastAudioMissing = false;
+    const t = this.track;
+    const src = this.activeSrc();
+    if (t && t.kind === 'news' && this.newsMode === 'podcast' && !t.podcastSrc && t.src) {
+      // Ada audio ringkasan, tapi audio podcast belum ada — jangan putar yang salah.
+      this.podcastAudioMissing = true;
+      this.status = 'paused';
+      return;
+    }
+    const el = this.ensureEl();
+    el.volume = this.volume;
+    el.muted = this.muted;
+    if (src) {
+      el.src = src;
+      el.currentTime = 0;
+      try {
+        el.load();
+      } catch {
+        /* sumber belum siap */
+      }
+    } else {
+      el.removeAttribute('src');
+    }
+    if (autoplay) {
+      this.status = 'playing';
+      if (src) void el.play().catch(() => (this.status = 'paused'));
+      else this.speak();
+      this.startLoop();
+    } else {
+      this.status = 'paused';
+    }
+  }
+
   setNewsMode(mode: NewsViewMode): void {
+    if (this.newsMode === mode) return;
+    const wasPlaying = this.status === 'playing';
     this.newsMode = mode;
+    if (this.track) this.reloadActiveAudio(wasPlaying);
   }
 
   toggleLoop(): void {
@@ -455,6 +523,11 @@ class AudioPlayer {
       this.el.volume = this.volume;
       this.el.muted = this.muted;
     }
+  }
+
+  setPlaybackRate(r: number): void {
+    this.playbackRate = Math.max(0.5, Math.min(2, r));
+    if (this.el) this.el.playbackRate = this.playbackRate;
   }
 
   toggleMute(): void {

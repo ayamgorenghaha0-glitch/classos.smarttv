@@ -81,7 +81,7 @@
         <button class="card-open">
           <span class="thumb" style:background={item.gradient}>
             {#if item.imageUrl}
-              <img src={item.imageUrl} alt="" style="width:100%;height:100%;object-fit:cover" onerror={(e) => { (e.currentTarget as HTMLElement).style.display = 'none'; }} />
+              <img src={item.imageUrl} alt="" style="width:100%;height:100%;object-fit: contain" onerror={(e) => { (e.currentTarget as HTMLElement).style.display = 'none'; }} />
             {:else}
               <span class="glyph"><Icon name={item.icon} size={74} strokeWidth={1.4} /></span>
             {/if}
@@ -186,7 +186,7 @@
     inset: 0;
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
   }
   .glyph {
     display: grid;

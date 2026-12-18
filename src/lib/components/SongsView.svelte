@@ -146,7 +146,7 @@
           >
             <button class="scard-main">
               {#if item.thumbnail || item.imageUrl}
-                <img class="sthumb" src={item.thumbnail || item.imageUrl} alt={item.title} loading="lazy" style="object-fit: cover" />
+                <img class="sthumb" src={item.thumbnail || item.imageUrl} alt={item.title} loading="lazy" style="object-fit: contain" />
               {:else}
                 <span class="sthumb"><Icon name={item.theme.icon} size={40} strokeWidth={1.5} /></span>
               {/if}

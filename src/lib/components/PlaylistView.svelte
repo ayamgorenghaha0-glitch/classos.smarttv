@@ -100,7 +100,7 @@
 
   <div class="herorow">
     <div class="hero-panel">
-      <span class="hicon">{#if heroImg}<img src={heroImg} alt={focusedSaved?.title ?? ''} style="width:100%;height:100%;object-fit:cover;border-radius:16px" onerror={(e) => { (e.currentTarget as HTMLElement).style.display = 'none'; }} />{:else}<Icon name={focusedSaved?.icon ?? 'playlist'} size={48} />{/if}</span>
+      <span class="hicon">{#if heroImg}<img src={heroImg} alt={focusedSaved?.title ?? ''} style="width:100%;height:100%;object-fit: contain;border-radius:16px" onerror={(e) => { (e.currentTarget as HTMLElement).style.display = 'none'; }} />{:else}<Icon name={focusedSaved?.icon ?? 'playlist'} size={48} />{/if}</span>
       <span class="hcopy">
         {#if focusedSaved}
           <strong>{focusedSaved.title}</strong>
@@ -144,7 +144,7 @@
             onmouseenter={() => (focusedSavedIdx = i)}
             onfocusin={() => (focusedSavedIdx = i)}
           >
-            <span class="pthumb">{#if imgOf(p)}<img src={imgOf(p)} alt={p.title} style="width:100%;height:100%;object-fit:cover;border-radius:14px" onerror={(e) => { (e.currentTarget as HTMLElement).style.display = 'none'; }} />{:else}<Icon name={p.icon ?? 'playlist'} size={36} strokeWidth={1.6} />{/if}</span>
+            <span class="pthumb">{#if imgOf(p)}<img src={imgOf(p)} alt={p.title} style="width:100%;height:100%;object-fit: contain;border-radius:14px" onerror={(e) => { (e.currentTarget as HTMLElement).style.display = 'none'; }} />{:else}<Icon name={p.icon ?? 'playlist'} size={36} strokeWidth={1.6} />{/if}</span>
             <span class="ptext">
               <strong>{p.title}</strong>
               <span>{p.category} · {fmtTime(p.durationSec)}</span>
