@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { focusable } from '../nav/focusable';
 
   export type LoginStatus = 'waiting' | 'verifying' | 'expired';
@@ -146,11 +146,19 @@
       refresh();
     }
   }
+
+  onDestroy(() => clearTimeout(simTimer));
 </script>
 
 <svelte:window onkeydown={onKeyDown} />
 
-<div class="login-root">
+<div
+  class="login-root"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Masuk ke ClassOS"
+  use:focusable={{ zone: 'modal', index: 0 }}
+>
   <!-- Aurora ambient background -->
   <div class="aurora aurora-a" aria-hidden="true"></div>
   <div class="aurora aurora-b" aria-hidden="true"></div>
@@ -195,7 +203,7 @@
             <button
               class="reload-btn"
               type="button"
-              use:focusable={{ zone: 'content', index: 0, onSelect: refresh }}
+              use:focusable={{ zone: 'modal', index: 1, onSelect: refresh }}
               onclick={refresh}
             >
               Muat Ulang Kode

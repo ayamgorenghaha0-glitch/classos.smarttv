@@ -7,10 +7,12 @@
     active: boolean;
     focusedCol: number;
     profileName: string;
+    guestMode: boolean;
     /** Bila true (audio aktif), pill profil disembunyikan agar tidak duplikat dengan sidebar bawah. */
     audioActive?: boolean;
     menuLabel: string;
     onFocusCol: (col: number) => void;
+    onOpenLogin: () => void;
     onOpenSettings: () => void;
     onOpenPlayer: () => void;
     onRefresh: () => void;
@@ -19,9 +21,11 @@
     active,
     focusedCol,
     profileName,
+    guestMode,
     audioActive = false,
     menuLabel,
     onFocusCol,
+    onOpenLogin,
     onOpenSettings,
     onOpenPlayer,
     onRefresh
@@ -34,6 +38,7 @@
   export function activateCurrent(): void {
     if (!active) return;
     if (focusedCol === 0) onOpenPlayer();
+    else if (guestMode && focusedCol === 1) onOpenLogin();
     // Saat pill profil tersembunyi (audio aktif) kolom 1 langsung ke Refresh.
     else if (!audioActive && focusedCol === 1) onOpenSettings();
     else onRefresh();
@@ -62,7 +67,17 @@
       <span>Audio First · {resShort}</span>
     </button>
 
-    {#if !audioActive}
+    {#if guestMode}
+      <button
+        type="button"
+        class="top-pill profile-pill"
+        class:focused={active && focusedCol === 1}
+        onclick={onOpenLogin}
+        onmouseenter={() => onFocusCol(1)}
+      >
+        <span>Mode Tamu · Masuk</span>
+      </button>
+    {:else if !audioActive}
       <button
         type="button"
         class="top-pill profile-pill"
@@ -78,10 +93,10 @@
     <button
       type="button"
       class="top-icon-btn"
-      class:focused={active && focusedCol === (audioActive ? 1 : 2)}
+      class:focused={active && focusedCol === (audioActive && !guestMode ? 1 : 2)}
       aria-label="Muat ulang konten"
       onclick={onRefresh}
-      onmouseenter={() => onFocusCol(audioActive ? 1 : 2)}
+      onmouseenter={() => onFocusCol(audioActive && !guestMode ? 1 : 2)}
     >
       <Icon name="refresh" size={18} />
     </button>

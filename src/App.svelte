@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import ContentRow from './lib/components/ContentRow.svelte';
   import HeroBillboard from './lib/components/HeroBillboard.svelte';
   import InteractiveStage from './lib/components/InteractiveStage.svelte';
@@ -14,6 +14,7 @@
   import { playlistQueue } from './lib/data/playlistTracks';
   import { songCues } from './lib/data/songSources';
   import { resolveKey } from './lib/nav/keys';
+  import { nav } from './lib/nav/nav.svelte';
   import { focusManager } from './lib/navigation/focusManager.svelte';
   import { settings } from './lib/settings.svelte';
   import { player } from './lib/stores/player.svelte';
@@ -29,6 +30,11 @@
   let isAuthenticated = $state(Boolean(localStorage.getItem('classos_token')));
   if (params.get('view') === 'login') isAuthenticated = false;
   if (params.get('view') === 'home') isAuthenticated = true;
+  const isGuest = $derived(!isAuthenticated);
+  let loginModalOpen = $state(params.get('view') === 'login');
+  let pendingAction = $state<{ type: 'ADD_TO_PLAYLIST'; itemId: string } | null>(null);
+  let previousDomFocus: HTMLElement | null = null;
+  let previousNavFocus = nav.snapshot();
 
   let scale = $state(1);
   let toast = $state('');
@@ -306,8 +312,7 @@
 
   $effect(() => {
     const menu = focusManager.activeMenu;
-    // Pill profil TopBar tersembunyi saat audio aktif (W6) → hanya 2 slot topbar.
-    const topbarCount = player.info !== null ? 2 : 3;
+    const topbarCount = isGuest || player.info === null ? 3 : 2;
     // sidebarMenuCount = indeks mulai slot mini-player (setelah input Search + menu).
     const sidebarMenuCount = menuItems.length + 1;
     if (menu === 'settings') {
@@ -428,10 +433,50 @@
   }
 
   function handleLoginSuccess(token?: string): void {
-    console.log('[APP] handleLoginSuccess fired', token);
     localStorage.setItem('classos_token', token ?? 'qr-session');
     window.history.replaceState({}, '', window.location.pathname);
     isAuthenticated = true;
+    const action = pendingAction;
+    closeLoginModal();
+    if (!action) {
+      notify('Berhasil masuk ke ClassOS');
+      return;
+    }
+    const item = allCatalogItems.find((candidate) => candidate.id === action.itemId);
+    if (savedPlaylist.has(action.itemId)) {
+      notify(`${item?.title ?? 'Konten'} sudah ada di Playlist`);
+    } else if (!item) {
+      notify('Konten tidak ditemukan untuk ditambahkan ke Playlist');
+    } else {
+      togglePlaylistSave(item);
+    }
+  }
+
+  function openLoginModal(): void {
+    if (loginModalOpen) return;
+    previousDomFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    previousNavFocus = nav.snapshot();
+    loginStatus = 'waiting';
+    loginModalOpen = true;
+    nav.lock('modal');
+    void tick().then(() => nav.focus('modal'));
+  }
+
+  function closeLoginModal(): void {
+    if (!loginModalOpen) return;
+    loginModalOpen = false;
+    pendingAction = null;
+    loginStatus = 'waiting';
+    nav.unlock();
+    const domFocus = previousDomFocus;
+    const navFocus = previousNavFocus;
+    previousDomFocus = null;
+    previousNavFocus = null;
+    if (navFocus?.el.isConnected) nav.restore(navFocus);
+    void tick().then(() => {
+      if (domFocus?.isConnected) domFocus.focus({ preventScroll: true });
+    });
   }
 
   function notify(message: string): void {
@@ -456,6 +501,11 @@
   }
 
   function togglePlaylistSave(item: MediaItem): void {
+    if (isGuest) {
+      pendingAction = { type: 'ADD_TO_PLAYLIST', itemId: item.id };
+      openLoginModal();
+      return;
+    }
     const saved = savedPlaylist.toggle(
       toSavedItem({
         id: item.id,
@@ -685,7 +735,19 @@
   }
 
   function onKeyDown(e: KeyboardEvent): void {
-    if (!isAuthenticated) return;
+    if (loginModalOpen) {
+      const action = resolveKey(e);
+      if (!action) return;
+      e.preventDefault();
+      if (action === 'back') {
+        closeLoginModal();
+      } else if (action === 'left' || action === 'right' || action === 'up' || action === 'down') {
+        nav.move(action);
+      } else if (action === 'enter') {
+        nav.select();
+      }
+      return;
+    }
     // Remote media keys (VIDAA MediaPlayPause/MediaTrackNext/MediaTrackPrevious)
     // ditangani global di atas handler D-Pad agar tetap bekerja di semua zona.
     if (
@@ -799,6 +861,10 @@
   onMount(() => {
     fit();
     window.addEventListener('resize', fit);
+    if (loginModalOpen) {
+      nav.lock('modal');
+      void tick().then(() => nav.focus('modal'));
+    }
 
     // Token kosong / offline / API gagal → store tetap memakai dummy lokal.
     if ((import.meta.env.VITE_SITE_TOKEN ?? '').trim()) {
@@ -832,9 +898,6 @@
 
 <svelte:window onkeydown={onKeyDown} />
 
-{#if !isAuthenticated}
-  <LoginView bind:status={loginStatus} onSuccess={handleLoginSuccess} />
-{:else}
 <div class="viewport">
   <div
     class="stage"
@@ -873,9 +936,11 @@
         active={focusManager.zone === 'topbar'}
         focusedCol={focusManager.topbarCol}
         profileName={profileLabel}
+        guestMode={isGuest}
         audioActive={player.info !== null}
         menuLabel={activeMenuLabel}
         onFocusCol={(col) => focusManager.focusTopbar(col)}
+        onOpenLogin={openLoginModal}
         onOpenPlayer={openPlayerFullscreenOverlay}
         onOpenSettings={() => selectMenu('settings', menuItems.length - 1)}
         onRefresh={() => notify('Katalog audio diperbarui')}
@@ -1012,9 +1077,20 @@
     {/if}
   </div>
 </div>
+
+{#if loginModalOpen}
+  <div class="login-modal">
+    <LoginView bind:status={loginStatus} onSuccess={handleLoginSuccess} />
+  </div>
 {/if}
 
 <style>
+  .login-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+  }
+
   .viewport {
     position: fixed;
     inset: 0;
