@@ -70,3 +70,7 @@
 ## Wave 7j: Unclip Title, Meta & Focus Ring Polish
 
 - [DONE] **T30 · Unclip Collection Title, Meta & Track Focus Ring** | `W7j` | `Utama` | `S` | `Req: R-30, NF-01` | `after: T29`
+
+## Wave 7k: Permanently Fix `.tl-row` Focus Ring Clipping
+
+- [DONE] **T31 · Fix `.tl-row.tl-focus` Left/Right Edge Clipping** | `W7k` | `Utama` | `S` | `Req: R-31, NF-01` | `after: T30`

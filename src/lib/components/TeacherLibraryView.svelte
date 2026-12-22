@@ -806,7 +806,7 @@
     min-width: 0;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 8px 16px 28px 6px;
+    padding: 8px 12px 28px;
     scroll-padding-top: 24px;
     scrollbar-width: thin;
   }
@@ -815,7 +815,6 @@
     flex-direction: column;
     gap: 16px;
     padding: 6px 12px;
-    margin: 0 -12px;
     overflow: visible;
   }
   .tl-row {
@@ -825,7 +824,6 @@
     width: 100%;
     min-height: 88px;
     padding: 12px 20px;
-    margin: 0 -12px;
     overflow: visible;
     border-radius: 16px;
     border: 2px solid rgba(255, 255, 255, 0.06);
@@ -894,6 +892,14 @@
     outline-offset: 2px;
     box-shadow: 0 0 0 6px rgba(124, 58, 237, 0.5) !important;
     transform: scale(1.012);
+  }
+  .tl-row.tl-focus,
+  .tl-switch.tl-focus {
+    outline: none !important;
+    box-shadow:
+      inset 0 0 0 2px #ffffff,
+      0 0 0 6px rgba(124, 58, 237, 0.5) !important;
+    transform: scale(1);
   }
   .tl-row.tl-focus {
     border-color: rgba(167, 139, 250, 0.65);
