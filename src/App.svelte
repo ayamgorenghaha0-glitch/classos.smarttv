@@ -1178,7 +1178,8 @@
                 active={focusManager.activeMenu === 'playlist' &&
                   !searchActive &&
                   overlayMode === null &&
-                  !loginModalOpen}
+                  !loginModalOpen &&
+                  (focusManager.zone === 'rows' || focusManager.zone === 'hero')}
                 onOpenLogin={openLoginModal}
                 onBrowseCatalog={() => selectMenu('home', 0)}
                 onSessionChange={(next) => (teacherSession = next)}

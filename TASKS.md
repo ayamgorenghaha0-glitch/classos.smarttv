@@ -31,3 +31,12 @@
 ## Wave 6e: Inline Title Switcher & D-Pad Return to Dashboard
 
 - [DONE] **T14 · Inline Title Switcher & D-Pad Sidebar Escape** | `W6e` | `Utama` | `M` | `Req: R-14, NF-01` | `after: T13`
+
+## Wave 6g: Fix derived_inert & 1080p Stage Clipping
+
+- [DONE] **T16 · Eliminate `derived_inert` & Lock `.tv-layout` Scroll Bounds** | `W6g` | `Utama` | `M` | `Req: R-16, NF-01` | `after: T15`
+
+## Wave 7: Cinema Split Editorial Polish & D-Pad Zone Fix
+
+- [DONE] **T18 · Cinema Split Editorial Polish & Same-Line Play/Shuffle** | `W7` | `Utama` | `M` | `Req: R-18, NF-01` | `after: T17`
+- [DONE] **T19 · Fix D-Pad Focus Handoff & `derived_inert` Guards** | `W7` | `Utama` | `S` | `Req: R-19, NF-01` | `after: T18`

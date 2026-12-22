@@ -42,6 +42,7 @@
   let lastSyncLabel = $state('');
   let durations = $state<Record<string, number>>({});
   let requestSeq = 0;
+  let alive = true;
   let listEl = $state<HTMLElement | null>(null);
 
   const hasTeacher = $derived(Boolean(session?.accessToken && session?.teacherUserId));
@@ -70,7 +71,7 @@
       if (cached !== null) durations[url] = cached;
       else {
         void probeAudioDuration(url).then((sec) => {
-          if (sec !== null) durations[url] = sec;
+          if (alive && sec !== null) durations[url] = sec;
         });
       }
     }
@@ -82,28 +83,28 @@
   }
 
   async function loadPlaylists(resetSelection = true): Promise<void> {
-    if (!session?.teacherUserId) return;
+    if (!alive || !session?.teacherUserId) return;
     const seq = ++requestSeq;
     loading = true;
     errorMsg = '';
     try {
       const res = await fetchTeacherPlaylists(session);
-      if (seq !== requestSeq) return;
+      if (!alive || seq !== requestSeq) return;
       syncSession(res.session);
       playlists = res.items;
       if (resetSelection) playlistIndex = 0;
       else if (playlistIndex > playlists.length) playlistIndex = playlists.length;
       await loadCurrentItems(seq);
     } catch (err) {
-      if (seq !== requestSeq) return;
+      if (!alive || seq !== requestSeq) return;
       handleError(err);
     } finally {
-      if (seq === requestSeq) loading = false;
+      if (alive && seq === requestSeq) loading = false;
     }
   }
 
   async function loadCurrentItems(existingSeq?: number): Promise<void> {
-    if (!session?.teacherUserId) return;
+    if (!alive || !session?.teacherUserId) return;
     const seq = existingSeq ?? ++requestSeq;
     loading = true;
     errorMsg = '';
@@ -113,13 +114,13 @@
         const selected = playlists[playlistIndex];
         if (selected) {
           const res = await fetchTeacherPlaylistDetail(selected.id, session);
-          if (seq !== requestSeq) return;
+          if (!alive || seq !== requestSeq) return;
           syncSession(res.session);
           list = res.items;
         }
       } else {
         const res = await fetchTeacherFavorites(session);
-        if (seq !== requestSeq) return;
+        if (!alive || seq !== requestSeq) return;
         syncSession(res.session);
         list = res.items;
       }
@@ -128,10 +129,10 @@
       trackDurations(list);
       lastSyncLabel = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
     } catch (err) {
-      if (seq !== requestSeq) return;
+      if (!alive || seq !== requestSeq) return;
       handleError(err);
     } finally {
-      if (seq === requestSeq) loading = false;
+      if (alive && seq === requestSeq) loading = false;
     }
   }
 
@@ -232,8 +233,10 @@
       if (e.key === 'ArrowLeft' && guestCol === 0) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-        guestCol = guestCol === 0 ? 1 : 0;
+      if (e.key === 'ArrowLeft') {
+        if (guestCol > 0) guestCol = 0;
+      } else if (e.key === 'ArrowRight') {
+        if (guestCol < 1) guestCol = 1;
       } else if (e.key === 'Enter' || e.keyCode === 13) {
         activateGuestChoice();
       }
@@ -272,8 +275,18 @@
 
     if (zone === 'playlists') {
       if (e.key === 'ArrowLeft') switchCol = 0;
-      else if (e.key === 'ArrowRight') switchCol = 1;
-      else if (e.key === 'ArrowDown') {
+      else if (e.key === 'ArrowRight') {
+        // ">" adalah ujung kanan kolom kiri: panah kanan sekali lagi masuk
+        // langsung ke daftar trek (atau baris aksi bila daftar kosong).
+        if (switchCol === 0) switchCol = 1;
+        else if (items.length) {
+          zone = 'items';
+          itemIndex = Math.min(itemIndex, items.length - 1);
+        } else {
+          zone = 'actions';
+          heroCol = 0;
+        }
+      } else if (e.key === 'ArrowDown') {
         zone = 'actions';
         heroCol = 0;
       }
@@ -282,7 +295,13 @@
         if (heroCol === 0) zone = 'playlists';
         else heroCol = 0;
       }
-      else if (e.key === 'ArrowRight') heroCol = 1;
+      else if (e.key === 'ArrowRight') {
+        if (heroCol === 0) heroCol = 1;
+        else if (items.length) {
+          zone = 'items';
+          itemIndex = Math.min(itemIndex, items.length - 1);
+        }
+      }
       else if (e.key === 'ArrowUp') zone = 'playlists';
       else if (e.key === 'ArrowDown' && items.length) {
         zone = 'items';
@@ -295,18 +314,29 @@
       } else if (e.key === 'ArrowDown') {
         if (items.length) itemIndex = Math.min(items.length - 1, itemIndex + 1);
       } else if (e.key === 'ArrowLeft') {
-        zone = 'actions';
+        // Trek berada di kolom kanan: kiri kembali ke switcher ">"
+        // (bukan ke baris aksi) agar handoff switcher <-> trek simetris.
+        zone = 'playlists';
+        switchCol = 1;
       }
     }
   }
 
   window.addEventListener('keydown', onWindowKeyDown, true);
-  onDestroy(() => window.removeEventListener('keydown', onWindowKeyDown, true));
+  onDestroy(() => {
+    alive = false;
+    window.removeEventListener('keydown', onWindowKeyDown, true);
+  });
 
   $effect(() => {
     if (!active || zone !== 'items') return;
     const idx = itemIndex;
     document.querySelector(`[data-item-idx="${idx}"]`)?.scrollIntoView({ block: 'nearest' });
+  });
+
+  // Daftar kosong saat fokus ada di trek → jangan biarkan fokus tak terlihat.
+  $effect(() => {
+    if (zone === 'items' && items.length === 0) zone = 'actions';
   });
 
   // Reload when session identity / teacher changes or menu becomes active again.
@@ -329,14 +359,6 @@
 </script>
 
 <div class="tl-lib">
-  <div class="tl-topbar">
-    <div class="tl-title-wrap">
-      <span class="tl-kicker">Pustaka Guru · Read-Only (NF-01)</span>
-      <h2>Playlist &amp; Favorit Guru</h2>
-    </div>
-
-  </div>
-
   {#if !hasTeacher || authRequired}
     <div class="tl-guest">
       <div class="tl-guest-grid">
@@ -388,13 +410,6 @@
       </div>
     </div>
   {:else}
-    <div class="tl-meta-row">
-      <span class="nf-note">
-        Hanya baca (NF-01) — tambah/hapus playlist &amp; favorit dikelola lewat aplikasi ClassOS di HP.
-      </span>
-      {#if lastSyncLabel}<span>Sinkron terakhir: {lastSyncLabel}</span>{/if}
-    </div>
-
     {#if errorMsg && !authRequired}
       <div class="tl-error" role="alert">
         <span>{errorMsg}</span>
@@ -459,8 +474,8 @@
               <Icon name="chevRight" size={30} strokeWidth={2.6} />
             </button>
           </div>
-          <p>
-            {items.length} konten{#if teacherLabel} · {teacherLabel}{/if}
+          <p class="tl-cover-meta">
+            {items.length} konten{#if teacherLabel} · {teacherLabel}{/if}{#if lastSyncLabel} · sinkron {lastSyncLabel}{/if}
           </p>
         </div>
 
@@ -512,7 +527,7 @@
       <!-- Kanan: daftar konten bernomor 01, 02, 03 -->
       <section class="tl-right-list" aria-label="Daftar konten">
         <div class="tl-list-head">
-          <p class="tl-label">{isFavorite ? 'Semua Favorit' : 'Semua Konten Playlist'}</p>
+          <p class="tl-label">{isFavorite ? 'Semua Favorit' : 'Semua Konten'}</p>
           <span class="tl-count">{items.length} item</span>
         </div>
 
@@ -571,40 +586,11 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
-    height: calc(100vh - 150px);
-    min-height: 480px;
+    flex: 1;
+    height: 100%;
+    min-height: 0;
     padding: 6px 4px 20px;
     overflow: hidden;
-  }
-  .tl-topbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 20px;
-    flex-wrap: wrap;
-  }
-  .tl-kicker {
-    font-size: 0.82rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: #a78bfa;
-  }
-  h2 {
-    font-size: 1.85rem;
-    font-weight: 800;
-    color: var(--text);
-  }
-  .tl-meta-row {
-    display: flex;
-    justify-content: space-between;
-    gap: 16px;
-    font-size: 0.85rem;
-    color: #b9c2e6;
-  }
-  .nf-note {
-    color: #c4b5fd;
-    font-weight: 600;
   }
   .tl-title-row {
     display: flex;
@@ -615,9 +601,9 @@
   }
   .tl-switch {
     flex-shrink: 0;
-    width: 52px;
-    height: 52px;
-    border-radius: 14px;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
     display: grid;
     place-items: center;
     color: #e9d5ff;
@@ -630,30 +616,41 @@
     background: rgba(124, 58, 237, 0.38);
   }
 
-  /* Split editorial layout */
+  /* Split editorial layout: kolom kiri tetap ~320px, kanan fleksibel min-w-0. */
   .tl-split {
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    gap: 48px;
+    grid-template-columns: 320px minmax(0, 1fr);
+    gap: 40px;
     padding: 8px 0 8px;
-    align-items: center;
+    align-items: stretch;
   }
   .tl-left {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 18px;
+    gap: 16px;
+    width: 100%;
+    max-width: 340px;
     min-width: 0;
-    max-width: 100%;
     min-height: 0;
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: none;
+    padding-right: 4px;
+  }
+  .tl-left::-webkit-scrollbar {
+    display: none;
   }
   .tl-cover {
     position: relative;
-    width: min(330px, 100%);
+    width: 100%;
+    max-width: 280px;
     aspect-ratio: 1 / 1;
-    border-radius: 24px;
+    max-height: 280px;
+    border-radius: 16px;
     display: grid;
     place-items: center;
     color: #ffffff;
@@ -695,54 +692,54 @@
     flex: 1;
     min-width: 0;
     margin: 0;
-    font-size: 2.3rem;
+    font-size: 1.55rem;
     font-weight: 800;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.01em;
     color: var(--text);
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
+    white-space: nowrap;
     overflow: hidden;
+    text-overflow: ellipsis;
   }
-  .tl-cover-copy p {
+  .tl-cover-meta {
     margin: 0;
-    font-size: 1.05rem;
+    font-size: 0.92rem;
     font-weight: 600;
     color: #b9c2e6;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    max-width: 100%;
   }
   .tl-play-actions {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 16px;
+    gap: 12px;
+    width: 100%;
     max-width: 100%;
   }
   .tl-play-btn {
-    height: 60px;
+    height: 56px;
     border-radius: 999px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 12px;
-    font-size: 1.2rem;
+    gap: 10px;
+    font-size: 1.05rem;
     font-weight: 800;
     border: 1px solid transparent;
     cursor: pointer;
     transition: transform 140ms ease-out, box-shadow 140ms ease-out;
   }
   .tl-play-btn.primary {
-    min-width: min(260px, 100%);
-    max-width: 100%;
-    padding: 0 34px;
+    flex: 1;
+    min-width: 0;
+    padding: 0 22px;
     color: #0b1020;
     background: #ffffff;
   }
   .tl-play-btn.shuffle {
-    width: 60px;
+    flex-shrink: 0;
+    width: 56px;
     padding: 0;
     color: #ffffff;
     background: rgba(255, 255, 255, 0.1);
@@ -789,6 +786,7 @@
     min-width: 0;
     min-height: 0;
     height: 100%;
+    max-height: 100%;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -814,40 +812,43 @@
   .tl-list {
     flex: 1;
     min-height: 0;
+    min-width: 0;
     overflow-y: auto;
     overflow-x: hidden;
     padding: 4px 10px 20px 2px;
+    scroll-padding-top: 16px;
     scrollbar-width: thin;
   }
   .tl-queue {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
   }
   .tl-row {
     display: flex;
     align-items: center;
-    gap: 20px;
+    gap: 14px;
     width: 100%;
-    padding: 16px 22px;
-    border-radius: 18px;
+    min-height: 68px;
+    padding: 8px 16px;
+    border-radius: 14px;
     border: 2px solid rgba(255, 255, 255, 0.06);
     background: rgba(18, 25, 61, 0.72);
     text-align: left;
     color: var(--text);
-    transition: background 160ms ease-out, transform 160ms ease-out;
+    transition: background 160ms ease-out, transform 160ms ease-out, border-color 160ms ease-out;
   }
   .tl-idx {
-    width: 40px;
+    width: 34px;
     flex-shrink: 0;
-    font-size: 1.4rem;
+    font-size: 1.15rem;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
     color: #a78bfa;
     text-align: right;
   }
   .tl-thumb {
-    width: 108px;
+    width: 92px;
     aspect-ratio: 16 / 9;
     flex-shrink: 0;
     border-radius: 12px;
@@ -870,7 +871,7 @@
     gap: 4px;
   }
   .tl-body strong {
-    font-size: 1.15rem;
+    font-size: 1.02rem;
     font-weight: 700;
     color: #f2f4ff;
     white-space: nowrap;
@@ -878,7 +879,7 @@
     text-overflow: ellipsis;
   }
   .tl-body span {
-    font-size: 0.92rem;
+    font-size: 0.85rem;
     color: #b9c2e6;
     white-space: nowrap;
     overflow: hidden;
@@ -886,7 +887,7 @@
   }
   .tl-dur {
     flex-shrink: 0;
-    font-size: 1rem;
+    font-size: 0.92rem;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     color: #fde047;
@@ -894,9 +895,13 @@
 
   .tl-focus {
     outline: 3px solid #ffffff !important;
-    outline-offset: 3px;
-    box-shadow: 0 0 0 7px rgba(124, 58, 237, 0.45) !important;
-    transform: scale(1.015);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 6px rgba(124, 58, 237, 0.5) !important;
+    transform: scale(1.012);
+  }
+  .tl-row.tl-focus {
+    border-color: rgba(167, 139, 250, 0.65);
+    background: rgba(30, 41, 90, 0.85);
   }
   .tl-guest {
     flex: 1;
