@@ -5,6 +5,12 @@
   import Icon from './lib/components/Icon.svelte';
   import InteractiveStage from './lib/components/InteractiveStage.svelte';
   import LoginView, { type LoginStatus } from './lib/components/LoginView.svelte';
+  import TeacherLoginModal from './lib/components/TeacherLoginModal.svelte';
+  import TeacherLibraryView from './lib/components/TeacherLibraryView.svelte';
+  import {
+    loadTeacherSession,
+    type TeacherSession
+  } from './lib/services/teacherLibrary';
   import PlayerOverlay from './lib/components/PlayerOverlay.svelte';
   import QuizStage from './lib/components/QuizStage.svelte';
   import SettingsStage from './lib/components/SettingsStage.svelte';
@@ -33,6 +39,7 @@
   if (params.get('view') === 'home') isAuthenticated = true;
   const isGuest = $derived(!isAuthenticated);
   let loginModalOpen = $state(params.get('view') === 'login');
+  let teacherSession = $state<TeacherSession | null>(loadTeacherSession());
   let pendingAction = $state<{ type: 'ADD_TO_PLAYLIST'; itemId: string } | null>(null);
   let previousDomFocus: HTMLElement | null = null;
   let previousNavFocus = nav.snapshot();
@@ -562,6 +569,17 @@
     }
   }
 
+  function handleTeacherLoginSuccess(session: TeacherSession): void {
+    teacherSession = session;
+    handleLoginSuccess(session.accessToken);
+  }
+
+  function playTeacherItems(items: MediaItem[], startIndex: number): void {
+    const first = items[startIndex];
+    if (!first) return;
+    launchMediaItem(first, items);
+  }
+
   function openLoginModal(): void {
     if (loginModalOpen) return;
     previousDomFocus =
@@ -868,6 +886,18 @@
 
   function onKeyDown(e: KeyboardEvent): void {
     if (loginModalOpen) {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+        // Biarkan input menangani ketik, Backspace/Delete, kursor kiri/kanan, dan paste (Ctrl+V).
+        if (
+          e.key !== 'ArrowUp' &&
+          e.key !== 'ArrowDown' &&
+          e.key !== 'Escape' &&
+          e.key !== 'Enter'
+        ) {
+          return;
+        }
+      }
       const action = resolveKey(e);
       if (!action) return;
       e.preventDefault();
@@ -960,8 +990,17 @@
 
     switch (action) {
       case 'left':
-        // Playlist Saya terisi: kiri dari baris antrean -> tombol Shuffle.
-        if (playlistFilled && focusManager.zone === 'rows') {
+        // TeacherLibraryView menelan semua ArrowLeft kecuali dari elemen
+        // paling kiri (tombol "<" judul koleksi): di sini fokus diserahkan
+        // langsung ke rail sidebar.
+        if (
+          focusManager.activeMenu === 'playlist' &&
+          !searchActive &&
+          overlayMode === null &&
+          !loginModalOpen
+        ) {
+          focusManager.enterSidebar(sidebarCount);
+        } else if (playlistFilled && focusManager.zone === 'rows') {
           focusManager.focusHero(0, 1);
         } else {
           focusManager.move('left', sidebarCount);
@@ -1133,7 +1172,19 @@
           />
         {:else}
           <div class="tv-layout">
-            {#if playlistFilled}
+            {#if focusManager.activeMenu === 'playlist' && !searchActive}
+              <TeacherLibraryView
+                session={teacherSession}
+                active={focusManager.activeMenu === 'playlist' &&
+                  !searchActive &&
+                  overlayMode === null &&
+                  !loginModalOpen}
+                onOpenLogin={openLoginModal}
+                onBrowseCatalog={() => selectMenu('home', 0)}
+                onSessionChange={(next) => (teacherSession = next)}
+                onPlay={playTeacherItems}
+              />
+            {:else if playlistFilled}
               <div class="pl-wrap">
                 <div class="pl-grid">
                   <div class="pl-left">
@@ -1449,7 +1500,7 @@
 
 {#if loginModalOpen}
   <div class="login-modal">
-    <LoginView bind:status={loginStatus} onSuccess={handleLoginSuccess} />
+    <TeacherLoginModal onSuccess={handleTeacherLoginSuccess} onClose={closeLoginModal} />
   </div>
 {/if}
 

@@ -30,10 +30,10 @@
 
   let playlists = $state<TeacherPlaylist[]>([]);
   let playlistIndex = $state(0); // 0..playlists.length-1 = playlist; playlists.length = Favorit
-  let favoriteCount = $state<number | null>(null);
   let items = $state<TeacherContentItem[]>([]);
   let itemIndex = $state(0);
   let zone = $state<ZoneName>('playlists');
+  let switchCol = $state<0 | 1>(0); // 0 = "<" sebelumnya, 1 = ">" berikutnya
   let heroCol = $state(0);
   let guestCol = $state(0);
   let loading = $state(false);
@@ -122,7 +122,6 @@
         if (seq !== requestSeq) return;
         syncSession(res.session);
         list = res.items;
-        favoriteCount = list.length;
       }
       items = list;
       itemIndex = Math.min(itemIndex, Math.max(0, list.length - 1));
@@ -229,6 +228,8 @@
       if (isBackKey) return; // biarkan App menangani kembali ke Beranda
       const guestKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter'];
       if (!guestKeys.includes(e.key) && e.keyCode !== 13) return;
+      // ArrowLeft dari tombol paling kiri -> serahkan ke App (sidebar rail).
+      if (e.key === 'ArrowLeft' && guestCol === 0) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -254,10 +255,14 @@
     const keys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter'];
     if (!keys.includes(e.key) && e.keyCode !== 13) return;
 
+    // ArrowLeft dari tombol "<" (elemen paling kiri) -> jangan ditelan agar
+    // App.svelte memindahkan fokus D-Pad kembali ke rail sidebar.
+    if (e.key === 'ArrowLeft' && zone === 'playlists' && switchCol === 0) return;
+
     e.preventDefault();
     e.stopImmediatePropagation();
     if (e.key === 'Enter' || e.keyCode === 13) {
-      if (zone === 'playlists') selectCollection(playlistIndex);
+      if (zone === 'playlists') selectCollection(playlistIndex + (switchCol === 0 ? -1 : 1));
       else if (zone === 'actions') {
         if (heroCol === 0) playAll();
         else playShuffle();
@@ -266,14 +271,17 @@
     }
 
     if (zone === 'playlists') {
-      if (e.key === 'ArrowLeft') selectCollection(playlistIndex - 1);
-      else if (e.key === 'ArrowRight') selectCollection(playlistIndex + 1);
+      if (e.key === 'ArrowLeft') switchCol = 0;
+      else if (e.key === 'ArrowRight') switchCol = 1;
       else if (e.key === 'ArrowDown') {
         zone = 'actions';
         heroCol = 0;
       }
     } else if (zone === 'actions') {
-      if (e.key === 'ArrowLeft') heroCol = 0;
+      if (e.key === 'ArrowLeft') {
+        if (heroCol === 0) zone = 'playlists';
+        else heroCol = 0;
+      }
       else if (e.key === 'ArrowRight') heroCol = 1;
       else if (e.key === 'ArrowUp') zone = 'playlists';
       else if (e.key === 'ArrowDown' && items.length) {
@@ -296,16 +304,9 @@
   onDestroy(() => window.removeEventListener('keydown', onWindowKeyDown, true));
 
   $effect(() => {
-    if (!active) return;
-    if (zone === 'items') {
-      const idx = itemIndex;
-      void listEl;
-      document.querySelector(`[data-item-idx="${idx}"]`)?.scrollIntoView({ block: 'nearest' });
-    } else if (zone === 'playlists') {
-      document
-        .querySelector(`[data-chip-idx="${playlistIndex}"]`)
-        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    }
+    if (!active || zone !== 'items') return;
+    const idx = itemIndex;
+    document.querySelector(`[data-item-idx="${idx}"]`)?.scrollIntoView({ block: 'nearest' });
   });
 
   // Reload when session identity / teacher changes or menu becomes active again.
@@ -318,16 +319,10 @@
         untrack(() => {
           authRequired = false;
           void loadPlaylists(true);
-          void fetchTeacherFavorites(session)
-            .then((res) => {
-              favoriteCount = res.items.length;
-            })
-            .catch(() => undefined);
         });
       } else {
         playlists = [];
         items = [];
-        favoriteCount = null;
       }
     }
   });
@@ -400,41 +395,6 @@
       {#if lastSyncLabel}<span>Sinkron terakhir: {lastSyncLabel}</span>{/if}
     </div>
 
-    <div class="tl-chips" aria-label="Pilih Playlist Guru atau Favorit">
-      {#each playlists as pl, i (pl.id)}
-        <button
-          type="button"
-          class="tl-chip"
-          class:selected={i === playlistIndex}
-          class:tl-focus={active && zone === 'playlists' && i === playlistIndex}
-          data-chip-idx={i}
-          onclick={() => selectCollection(i)}
-          onmouseenter={() => {
-            zone = 'playlists';
-            playlistIndex = i;
-          }}
-        >
-          <span>{pl.name}</span>
-          <small>{pl.contentCount} konten</small>
-        </button>
-      {/each}
-      <button
-        type="button"
-        class="tl-chip tl-chip-fav"
-        class:selected={isFavorite}
-        class:tl-focus={active && zone === 'playlists' && isFavorite}
-        data-chip-idx={playlists.length}
-        onclick={() => selectCollection(playlists.length)}
-        onmouseenter={() => {
-          zone = 'playlists';
-          playlistIndex = playlists.length;
-        }}
-      >
-        <span class="tl-chip-title"><Icon name="heart" size={16} />Favorit</span>
-        <small>{favoriteCount === null ? 'Favorit guru' : `${favoriteCount} konten`}</small>
-      </button>
-    </div>
-
     {#if errorMsg && !authRequired}
       <div class="tl-error" role="alert">
         <span>{errorMsg}</span>
@@ -470,7 +430,35 @@
         </div>
 
         <div class="tl-cover-copy">
-          <h3>{coverTitle}</h3>
+          <div class="tl-title-row">
+            <button
+              type="button"
+              class="tl-switch"
+              class:tl-focus={active && zone === 'playlists' && switchCol === 0}
+              aria-label="Koleksi sebelumnya"
+              onclick={() => selectCollection(playlistIndex - 1)}
+              onmouseenter={() => {
+                zone = 'playlists';
+                switchCol = 0;
+              }}
+            >
+              <Icon name="chevLeft" size={30} strokeWidth={2.6} />
+            </button>
+            <h3>{coverTitle}</h3>
+            <button
+              type="button"
+              class="tl-switch"
+              class:tl-focus={active && zone === 'playlists' && switchCol === 1}
+              aria-label="Koleksi berikutnya"
+              onclick={() => selectCollection(playlistIndex + 1)}
+              onmouseenter={() => {
+                zone = 'playlists';
+                switchCol = 1;
+              }}
+            >
+              <Icon name="chevRight" size={30} strokeWidth={2.6} />
+            </button>
+          </div>
           <p>
             {items.length} konten{#if teacherLabel} · {teacherLabel}{/if}
           </p>
@@ -618,47 +606,28 @@
     color: #c4b5fd;
     font-weight: 600;
   }
-  .tl-chips {
+  .tl-title-row {
     display: flex;
-    gap: 12px;
-    overflow-x: auto;
-    padding: 4px 2px 8px;
-    scrollbar-width: thin;
-    flex-shrink: 0;
-  }
-  .tl-chip {
-    flex-shrink: 0;
-    min-width: 170px;
-    padding: 10px 18px;
-    border-radius: 14px;
-    background: rgba(255, 255, 255, 0.06);
-    border: 2px solid transparent;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    text-align: left;
-  }
-  .tl-chip span {
-    font-weight: 800;
-    font-size: 0.98rem;
-    color: var(--text);
-    max-width: 240px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .tl-chip-title {
-    display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 10px;
+    min-width: 0;
+    max-width: 100%;
   }
-  .tl-chip small {
-    font-size: 0.8rem;
-    color: #b9c2e6;
+  .tl-switch {
+    flex-shrink: 0;
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+    display: grid;
+    place-items: center;
+    color: #e9d5ff;
+    background: rgba(124, 58, 237, 0.22);
+    border: 1px solid rgba(167, 139, 250, 0.4);
+    cursor: pointer;
+    transition: transform 140ms ease-out, background 140ms ease-out;
   }
-  .tl-chip.selected {
-    background: rgba(124, 58, 237, 0.3);
-    border-color: #8b5cf6;
+  .tl-switch:hover {
+    background: rgba(124, 58, 237, 0.38);
   }
 
   /* Split editorial layout */
@@ -722,7 +691,9 @@
     min-width: 0;
     max-width: 100%;
   }
-  .tl-cover-copy h3 {
+  .tl-title-row h3 {
+    flex: 1;
+    min-width: 0;
     margin: 0;
     font-size: 2.3rem;
     font-weight: 800;

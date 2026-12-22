@@ -27,3 +27,7 @@
 ## Wave 6c: Unified List for Playlists & Favorites
 
 - [DONE] **T12 · Unified Library List & Clean Split Layout** | `W6c` | `Utama` | `M` | `Req: R-12, NF-01` | `after: T11`
+
+## Wave 6e: Inline Title Switcher & D-Pad Return to Dashboard
+
+- [DONE] **T14 · Inline Title Switcher & D-Pad Sidebar Escape** | `W6e` | `Utama` | `M` | `Req: R-14, NF-01` | `after: T13`
