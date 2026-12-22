@@ -15,7 +15,7 @@
     /** Kartu baris Beranda: tanpa centang hijau, hanya badge durasi translusen. */
     homeCard?: boolean;
     quietBadge?: boolean;
-    /** Kartu "Lanjutkan Belajar" di Beranda: thumbnail landscape 16:9. */
+    /** Kartu "Lanjutkan Belajar" di Beranda: cover persegi 1:1. */
     wideThumb?: boolean;
     onSelect: () => void;
     onTogglePlaylist?: (item: MediaItem) => void;
@@ -195,9 +195,9 @@
     aspect-ratio: 16 / 9;
   }
 
-  /* "Lanjutkan Belajar" di Beranda: thumbnail landscape 16:9 yang lebih pendek. */
+  /* "Lanjutkan Belajar" di Beranda: cover persegi 1:1 agar artwork tidak terpotong. */
   .card.wide-thumb .thumb {
-    aspect-ratio: 16 / 9;
+    aspect-ratio: 1 / 1;
   }
 
   /* Beranda: badge durasi satu-satunya — gelap translusen, tanpa garis tegas. */

@@ -487,7 +487,7 @@
             </button>
           </div>
           <p class="tl-cover-meta">
-            {items.length} konten{#if teacherLabel} · {teacherLabel}{/if}{#if lastSyncLabel} · sinkron {lastSyncLabel}{/if}
+            {items.length} konten{#if teacherLabel} · {teacherLabel}{/if}{#if session?.schoolName} · {session.schoolName}{/if}{#if lastSyncLabel} · sinkron {lastSyncLabel}{/if}
           </p>
         </div>
 
@@ -521,18 +521,6 @@
           >
             <Icon name="shuffle" size={28} />
           </button>
-        </div>
-
-        <div class="tl-teacher-badge">
-          {#if session?.teacherPhoto}
-            <img src={session.teacherPhoto} alt="" />
-          {:else}
-            <span class="tl-tb-icon"><Icon name="users" size={20} /></span>
-          {/if}
-          <div class="tl-tb-copy">
-            <strong>{teacherLabel || 'Guru ClassOS'}</strong>
-            <span>{session?.schoolName || 'Akun Guru · Dikelola via APK HP'}</span>
-          </div>
         </div>
       </section>
 
@@ -597,12 +585,14 @@
   .tl-lib {
     display: flex;
     flex-direction: column;
+    align-items: center;
+    justify-content: center;
     gap: 14px;
     flex: 1;
     height: 100%;
     min-height: 0;
-    padding: 6px 4px 20px;
-    overflow: hidden;
+    padding: 24px 4px;
+    overflow: visible;
   }
   .tl-title-row {
     display: flex;
@@ -629,15 +619,18 @@
   }
 
   /* Split editorial layout: kolom kiri terkunci 300–360px, kanan fleksibel
-     min-w-0 dengan daftar dibatasi max-width 980px. */
+     min-w-0 dengan daftar dibatasi max-width 980px. Konten di-center vertikal
+     di dalam .tl-lib agar tidak menumpuk di atas dengan ruang kosong bawah. */
   .tl-split {
     flex: 1;
+    width: 100%;
     min-height: 0;
+    max-height: 100%;
     display: grid;
     grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
     gap: 48px;
-    align-items: start;
-    padding: 24px 0 0;
+    align-items: center;
+    padding: 0;
   }
   .tl-left {
     display: flex;
@@ -760,49 +753,13 @@
     opacity: 0.45;
     cursor: default;
   }
-  .tl-teacher-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    padding: 6px 14px 6px 8px;
-    border-radius: 999px;
-    background: rgba(18, 25, 61, 0.85);
-    border: 1px solid rgba(167, 139, 250, 0.3);
-  }
-  .tl-teacher-badge img,
-  .tl-tb-icon {
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    object-fit: cover;
-    display: grid;
-    place-items: center;
-    background: rgba(124, 58, 237, 0.35);
-    color: #e9d5ff;
-  }
-  .tl-tb-copy {
-    display: flex;
-    flex-direction: column;
-  }
-  .tl-tb-copy strong {
-    font-size: 0.9rem;
-    color: #f8fafc;
-  }
-  .tl-tb-copy span {
-    font-size: 0.75rem;
-    color: #b9c2e6;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 220px;
-  }
-
   .tl-right-list {
     min-width: 0;
     min-height: 0;
     max-width: 980px;
-    height: 100%;
+    height: auto;
     max-height: 100%;
+    align-self: center;
     display: flex;
     flex-direction: column;
     gap: 12px;

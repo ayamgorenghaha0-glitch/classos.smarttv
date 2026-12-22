@@ -53,3 +53,8 @@
 ## Wave 7e: Lock .tl-split & .tl-left CSS Proportions
 
 - [DONE] **T24 · Lock `.tl-split`, `.tl-left` & `.tl-right-list` Styles** | `W7e` | `Utama` | `S` | `Req: R-24, NF-01` | `after: T23`
+
+## Wave 7g: Center-Balance Library Like Standard & Square Beranda Covers
+
+- [DONE] **T26 · Center-Balance Library Split Like Standard** | `W7g` | `Utama` | `S` | `Req: R-26, NF-01` | `after: T25`
+- [DONE] **T27 · Square `1:1` Thumbnails on Beranda Cards** | `W7g` | `Utama` | `M` | `Req: R-27, NF-01` | `after: T26`
