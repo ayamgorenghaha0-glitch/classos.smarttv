@@ -407,6 +407,8 @@ class FocusManager {
           if (npSlot >= 0 && npSlot < 2 && menuCount > npStart + 1) this.sidebarIndex += 1;
           else if (npSlot >= 2) this.exitMiniPlayerToContent();
           else if (npSlot < 0) this.exitSidebarToContent();
+          // Slot tunggal (mis. profil Mode Tamu) di ujung bawah sidebar: keluar ke konten.
+          else this.exitMiniPlayerToContent();
         } else if (dir === 'left') {
           if (npSlot > 0) this.sidebarIndex -= 1;
           else if (npSlot === 0) this.sidebarIndex = npStart - 1;

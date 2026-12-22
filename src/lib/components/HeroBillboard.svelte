@@ -11,6 +11,8 @@
     heroCol: number;
     focusZone: FocusZone;
     overlayOpen: boolean;
+    /** Mode Playlist Saya terisi: scrim latar lebih lebar & halus. */
+    wideScrim?: boolean;
     isSaved: (id: string) => boolean;
     onPlay: (item: MediaItem) => void;
     onTogglePlaylist: (item: MediaItem) => void;
@@ -38,6 +40,16 @@
   let imgFailed = $state(false);
   $effect(() => { void heroSrc; imgFailed = false; });
   const saved = $derived(item ? isSaved(item.id) : false);
+  // Category API bisa membawa id channel numerik ("StikerNews · 7") — buang
+  // segmen angka murni agar metadata tidak berakhir menggantung.
+  const heroMeta = $derived.by(() => {
+    const category = item?.category
+      ?.split('·')
+      .map((part) => part.trim())
+      .filter((part) => part !== '' && !/^\d+$/.test(part))
+      .join(' · ');
+    return [category, item?.duration].filter(Boolean).join(' · ');
+  });
   const playLabel = $derived(
     item?.kind === 'sim'
       ? 'Mulai Simulasi'
@@ -72,40 +84,28 @@
 </script>
 
 {#if item}
-  <section class="hero" class:compressed aria-label="Sorotan Konten">
+  <section class="hero" class:compressed style="height: 62vh !important; min-height: 540px !important; flex-shrink: 0;" aria-label="Sorotan Konten">
     <div class="backdrop">
       {#key item.id}
         <div class="backdrop-layer">
           {#if heroSrc && !imgFailed}
             <img class="hero-bg-image" src={heroSrc} alt="" aria-hidden="true" onerror={() => (imgFailed = true)} />
-            <div class="hero-img-fade" aria-hidden="true"></div>
           {:else}
             <CategoryArt theme={item.theme} variant="hero" />
           {/if}
         </div>
       {/key}
-      <div class="vignette-left"></div>
-      <div class="vignette-bottom"></div>
+      <div class="scrim scrim-left"></div>
+      <div class="scrim scrim-bottom"></div>
+      <div class="scrim scrim-top"></div>
     </div>
 
     <div class="content">
       {#key item.id}
         <div class="content-slide">
-          <div class="pills">
-            {#if item.badge}
-              <span class="badge">{item.badge}</span>
-            {/if}
-            {#if item.category && !/^stikernews\s*·/i.test(item.category.trim())}
-              <span class="meta-pill">
-                <Icon name={item.theme.icon} size={15} />
-                {item.category}
-              </span>
-            {/if}
-            <span class="dur-pill">
-              <Icon name="clock" size={14} />
-              {item.duration}
-            </span>
-          </div>
+          {#if heroMeta}
+            <p class="hero-meta">{heroMeta}</p>
+          {/if}
 
           <h1 class="title">{item.title}</h1>
 
@@ -189,20 +189,11 @@
 <style>
   .hero {
     position: relative;
-    height: 410px;
-    max-height: 410px;
-    border-radius: 20px;
     overflow: hidden;
     background: var(--bg-top);
-    border: 1px solid rgba(255, 255, 255, 0.08);
     display: flex;
     align-items: flex-end;
-    transition: height 240ms cubic-bezier(0.22, 1, 0.36, 1);
     flex-shrink: 0;
-  }
-
-  .hero.compressed {
-    height: 184px;
   }
 
   .backdrop {
@@ -230,63 +221,83 @@
 
   .hero-bg-image {
     position: absolute;
-    top: 0;
-    right: 0;
+    inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
     object-position: center;
     z-index: 0;
-    -webkit-mask-image: linear-gradient(to right, transparent 0%, black 45%, black 100%);
-    mask-image: linear-gradient(to right, transparent 0%, black 45%, black 100%);
   }
 
   .hero .content {
     position: relative;
-    z-index: 2;
+    z-index: 10;
   }
 
-  .hero-img-fade {
+  .scrim {
     position: absolute;
     inset: 0;
+    pointer-events: none;
+  }
+
+  .scrim-left {
     background: linear-gradient(
       90deg,
-      #0f172a 0%,
-      rgba(15, 23, 42, 0.85) 45%,
+      var(--bg-base) 0%,
+      rgba(6, 9, 26, 0.92) 30%,
+      rgba(6, 9, 26, 0.55) 55%,
+      rgba(6, 9, 26, 0.18) 80%,
       transparent 100%
     );
   }
 
-  .vignette-left {
-    position: absolute;
-    inset: 0;
+  .scrim-bottom {
     background: linear-gradient(
-      90deg,
+      0deg,
       var(--bg-base) 0%,
-      rgba(6, 9, 26, 0.94) 36%,
-      rgba(6, 9, 26, 0.55) 66%,
-      rgba(6, 9, 26, 0.14) 100%
+      rgba(6, 9, 26, 0.78) 26%,
+      rgba(6, 9, 26, 0.32) 52%,
+      transparent 78%
     );
   }
 
-  .vignette-bottom {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(0deg, var(--bg-base) 0%, rgba(6, 9, 26, 0.58) 32%, transparent 72%);
+  .scrim-top {
+    background: linear-gradient(
+      180deg,
+      var(--bg-base) 0%,
+      rgba(6, 9, 26, 0.5) 14%,
+      transparent 32%
+    );
+  }
+
+  .hero-meta {
+    margin: 0;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    letter-spacing: 0.4px;
+    color: rgba(226, 232, 255, 0.62);
   }
 
   .content {
     position: relative;
-    z-index: 2;
+    z-index: 10;
     width: min(960px, 100%);
     min-width: 0;
     max-width: 100%;
     overflow: hidden;
-    padding: 36px 44px;
+    height: 100%;
+    padding: 72px 44px 48px 3rem;
     display: flex;
     flex-direction: column;
+    justify-content: flex-end;
     gap: 12px;
     transition: padding 220ms ease-out, gap 220ms ease-out;
+  }
+
+  @media (min-width: 768px) {
+    .content {
+      padding-left: 4rem;
+    }
   }
 
   .content-slide {
@@ -297,51 +308,18 @@
   }
 
   .hero.compressed .content {
-    padding: 16px 34px;
+    padding: 16px 34px 16px 3rem;
     gap: 8px;
+  }
+
+  @media (min-width: 768px) {
+    .hero.compressed .content {
+      padding-left: 4rem;
+    }
   }
 
   .hero.compressed .content-slide {
     gap: 8px;
-  }
-
-  .pills {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-
-  .badge {
-    height: 28px;
-    padding: 0 12px;
-    border-radius: 6px;
-    display: inline-flex;
-    align-items: center;
-    font-size: 0.75rem;
-    font-weight: 800;
-    letter-spacing: 0.6px;
-    color: #090e26;
-    background: var(--gold);
-  }
-
-  .meta-pill,
-  .dur-pill {
-    height: 28px;
-    padding: 0 12px;
-    border-radius: 999px;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.8125rem;
-    font-weight: 700;
-    color: var(--text);
-    background: rgba(18, 25, 61, 0.85);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-  }
-
-  .dur-pill {
-    color: var(--muted);
   }
 
   .title {
@@ -385,50 +363,50 @@
   }
 
   .btn {
-    height: 50px;
-    padding: 0 24px;
-    border-radius: 10px;
+    height: 54px;
+    padding: 0 30px;
+    border-radius: 999px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 10px;
     font-size: 1.0625rem;
     font-weight: 700;
-    transition: transform 150ms ease-out, box-shadow 150ms ease-out, background-color 150ms ease-out;
+    border: 1px solid transparent;
+    transition: transform 150ms ease-out, box-shadow 150ms ease-out, background-color 150ms ease-out, border-color 150ms ease-out;
     will-change: transform;
   }
 
   .btn.primary {
-    background: linear-gradient(90deg, var(--violet), var(--violet-2));
-    color: #ffffff;
-    border: 2px solid rgba(255, 255, 255, 0.16);
+    background: #ffffff;
+    color: #0b0e1a;
+    border: none;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
   }
 
   .btn.secondary {
-    background: rgba(24, 33, 78, 0.85);
-    color: var(--text);
-    border: 2px solid rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
   }
 
   .btn.nav {
-    width: 50px;
+    width: 54px;
     padding: 0;
     font-size: 1.125rem;
-    background: rgba(24, 33, 78, 0.85);
-    color: var(--text);
-    border: 2px solid rgba(255, 255, 255, 0.22);
-  }
-
-  .btn.secondary.saved {
-    background: var(--green-soft);
-    border-color: rgba(74, 222, 128, 0.55);
-    color: var(--green);
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
   }
 
   .btn.focused {
     transform: translate3d(0, 0, 0) scale(1.06);
     border-color: var(--focus);
-    box-shadow: 0 0 0 3px var(--focus), 0 10px 24px rgba(124, 58, 237, 0.45);
+    box-shadow: 0 0 0 3px var(--focus), 0 10px 24px rgba(0, 0, 0, 0.45);
   }
 
   .slide-indicators {

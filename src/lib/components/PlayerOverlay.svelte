@@ -3,6 +3,7 @@
   import CategoryArt from './CategoryArt.svelte';
   import Icon from './Icon.svelte';
   import SmartImage from './SmartImage.svelte';
+  import SlideScreen from './SlideScreen.svelte';
   import LyricsScroller from './LyricsScroller.svelte';
   import { SIM_SCRIPTS } from '../data/mockContent';
   import { planFor } from '../data/learnSession';
@@ -185,6 +186,7 @@
   let coverImgFailed = $state(false);
   $effect(() => { void coverSrc; coverImgFailed = false; });
   let questionRevealed = $state(false);
+  let slideScreenRef = $state<{ toggleDetail: () => void }>();
   /** Nomor soal tab Question (stepper < n/total > pada kotak PIKIRKAN…). */
   let belajarQIdx = $state(0);
   let prevOverlayMode = $state<OverlayKind | null>(null);
@@ -205,7 +207,6 @@
     return 'brain';
   });
   const belajarSteps = $derived(SIM_SCRIPTS[belajarSlideKey] ?? SIM_SCRIPTS.brain);
-  const belajarStep = $derived(belajarSteps[simCursor] ?? belajarSteps[0]);
   const belajarQuestion = $derived(learnPlan.questions[belajarQIdx] ?? learnPlan.questions[0]);
   /** Soal yang ditampilkan kartu kiri: soal quiz aktif saat tab Quiz, selain itu soal Question. */
   const belajarLeftQuestion = $derived(
@@ -714,7 +715,7 @@
           nextBelajarQuiz();
         }
       } else if (belajarTab === 'slides') {
-        if (overlayRow === 1) belajarSlideMove(1);
+        if (overlayRow === 1) slideScreenRef?.toggleDetail();
       } else if (belajarTab === 'proyek') {
         launchBelajarProject();
       }
@@ -883,32 +884,42 @@
       </div>
     </div>
   {:else if mode === 'belajar' && item}
-    <div class="belajar-shell" class:stage-focus={belajarTab === 'slides' && overlayRow === 1}>
-      <header class="belajar-head">
-        <div class="belajar-titles">
-          <span class="belajar-eyebrow">
-            {#if belajarTab === 'slides' && belajarStep}
-              SLIDE {simCursor + 1}/{belajarSteps.length} · {belajarStep.label}
-            {:else}
-              STIKERNEWS · BELAJAR
-            {/if}
-          </span>
-          <h2>{item.title}</h2>
-        </div>
-        <button
-          type="button"
-          class="obtn secondary compact belajar-close"
-          class:focused={overlayRow === 0 && overlayCol === 0}
-          onclick={onClose}
-          onmouseenter={() => onFocusCell(0, 0)}
-          aria-label="Tutup modal Belajar"
-        >
-          × Tutup
-        </button>
-      </header>
+    {#if belajarTab === 'slides'}
+      <SlideScreen
+        bind:this={slideScreenRef}
+        {item}
+        steps={belajarSteps}
+        index={simCursor}
+        {coverSrc}
+        focusedRow={overlayRow}
+        focusedCol={overlayCol}
+        tabs={BELAJAR_TABS}
+        activeTab={belajarTab}
+        onClose={onClose}
+        onFocusCell={onFocusCell}
+        onSelectTab={(id) => selectBelajarTab(id as BelajarTab)}
+      />
+    {:else}
+      <div class="belajar-shell">
+        <header class="belajar-head">
+          <div class="belajar-titles">
+            <span class="belajar-eyebrow">STIKERNEWS · BELAJAR</span>
+            <h2>{item.title}</h2>
+          </div>
+          <button
+            type="button"
+            class="obtn secondary compact belajar-close"
+            class:focused={overlayRow === 0 && overlayCol === 0}
+            onclick={onClose}
+            onmouseenter={() => onFocusCell(0, 0)}
+            aria-label="Tutup modal Belajar"
+          >
+            × Tutup
+          </button>
+        </header>
 
-      <div class="belajar-grid" class:slides-active={belajarTab === 'slides'}>
-        <aside class="belajar-card" style:background={item.theme.gradient}>
+        <div class="belajar-grid">
+          <aside class="belajar-card" style:background={item.theme.gradient}>
           {#if coverSrc && !coverImgFailed}
             <SmartImage src={coverSrc} alt={item.title} onerror={() => (coverImgFailed = true)} />
             <div class="belajar-cover-shade" aria-hidden="true"></div>
@@ -926,12 +937,10 @@
         </aside>
 
         <section class="belajar-main" class:question-active={belajarTab === 'question'}>
-          {#if belajarTab !== 'slides'}
-            <div class="belajar-box">
-              <span class="belajar-box-label">PENJELASAN EPISODE</span>
-              <p>{item.synopsis}</p>
-            </div>
-          {/if}
+          <div class="belajar-box">
+            <span class="belajar-box-label">PENJELASAN EPISODE</span>
+            <p>{item.synopsis}</p>
+          </div>
 
           {#if belajarTab === 'question'}
             <div class="belajar-box belajar-think">
@@ -1015,47 +1024,6 @@
                 {learnQIdx < learnTotalQ - 1 ? 'Soal Berikutnya' : 'Selesai'}
               </button>
             {/if}
-          {:else if belajarTab === 'slides'}
-            <div class="book-stage">
-              <div class="book-track" aria-live="polite">
-                {#each belajarSteps as step, i (step.label)}
-                  {@const offset = i - simCursor}
-                  {@const far = Math.abs(offset) > 1}
-                  <article
-                    class="book-card"
-                    class:is-active={offset === 0}
-                    class:is-prev={offset === -1}
-                    class:is-next={offset === 1}
-                    class:is-far={far}
-                    style:background={item.theme.gradient}
-                    aria-hidden={far}
-                  >
-                    {#if !far && coverSrc && !coverImgFailed}
-                      <SmartImage src={coverSrc} alt="" onerror={() => (coverImgFailed = true)} />
-                      <div class="slide-bg-shade" aria-hidden="true"></div>
-                    {/if}
-                    <div class="slide-orb book-orb" aria-hidden="true">
-                      <Icon name={step.icon} size={120} strokeWidth={1.3} />
-                    </div>
-                    <div class="book-copy">
-                      <h3 class="belajar-h">{step.label}</h3>
-                      <p class="slide-hint">{step.hint}</p>
-                    </div>
-                    <div class="slide-progress" aria-hidden="true">
-                      <span
-                        class="slide-progress-fill"
-                        style:width={`${belajarSteps.length ? ((simCursor + 1) / belajarSteps.length) * 100 : 0}%`}
-                      ></span>
-                    </div>
-                  </article>
-                {/each}
-              </div>
-              {#if overlayRow === 1}
-                <span class="book-hint">
-                  <Icon name="dpad" size={18} strokeWidth={1.6} /> ← → Ganti Slide · ↓ Menu Tab · ↑ Tutup
-                </span>
-              {/if}
-            </div>
           {:else}
             <div class="belajar-box belajar-project-box">
               <span class="belajar-box-label">PANDUAN PROYEK MINI</span>
@@ -1092,9 +1060,10 @@
           >
             {tab.label}
           </button>
-        {/each}
+          {/each}
+        </div>
       </div>
-    </div>
+    {/if}
   {:else if mode === 'sim'}
     <div class="sim-shell">
       <header class="o-head">
@@ -1877,15 +1846,6 @@
     background: linear-gradient(180deg, rgba(10, 14, 35, 0.35) 0%, rgba(10, 14, 35, 0.72) 78%);
   }
   .belajar-card-top { position: relative; z-index: 1; }
-  .slide-bg-shade {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    background: rgba(10, 14, 35, 0.72);
-  }
-  .book-card > .book-orb,
-  .book-card > .book-copy { position: relative; z-index: 2; }
-  .book-card > .slide-progress { z-index: 2; }
 
   .belajar-card {
     position: relative;
@@ -1977,143 +1937,6 @@
     flex: 1;
     min-height: 0;
     overflow: hidden;
-  }
-
-  /* Tab Slide: kanvas lebar penuh ala referensi Proyek (kartu kiri disembunyikan). */
-  .belajar-grid.slides-active {
-    grid-template-columns: 1fr;
-  }
-
-  .belajar-grid.slides-active .belajar-card {
-    display: none;
-  }
-
-  /* Book Mode 1:1 carousel */
-  .book-stage {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .book-track {
-    position: relative;
-    flex: 1;
-    width: 100%;
-    min-height: 0;
-  }
-
-  .book-card {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    height: 64vh;
-    max-height: 560px;
-    aspect-ratio: 1 / 1;
-    width: auto;
-    border-radius: 28px;
-    padding: 32px 36px 40px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 20px;
-    overflow: hidden;
-    color: #ffffff;
-    border: 2px solid rgba(255, 255, 255, 0.22);
-    box-shadow: 0 16px 40px rgba(4, 7, 22, 0.45);
-    transform: translate3d(-50%, -50%, 0) scale(0.7);
-    opacity: 0;
-    pointer-events: none;
-    transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease-out, box-shadow 220ms ease;
-    will-change: transform, opacity;
-  }
-
-  .book-card.is-prev {
-    transform: translate3d(calc(-50% - 82%), -50%, 0) scale(0.82);
-    opacity: 0.35;
-  }
-
-  .book-card.is-next {
-    transform: translate3d(calc(-50% + 82%), -50%, 0) scale(0.82);
-    opacity: 0.35;
-  }
-
-  .book-card.is-active {
-    transform: translate3d(-50%, -50%, 0) scale(0.97);
-    opacity: 1;
-    z-index: 3;
-  }
-
-  .book-stage .book-card.is-active {
-    box-shadow: 0 16px 40px rgba(4, 7, 22, 0.45);
-  }
-
-  .belajar-shell.stage-focus .book-card.is-active {
-    transform: translate3d(-50%, -50%, 0) scale(1);
-    box-shadow: 0 0 0 4px var(--violet-light), 0 0 34px rgba(168, 85, 247, 0.65);
-  }
-
-  .book-copy {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
-    text-align: center;
-    min-width: 0;
-  }
-
-  .book-copy .belajar-h {
-    font-size: 2.125rem;
-    line-height: 1.15;
-  }
-
-  .book-copy .slide-hint {
-    font-size: 1.25rem;
-    line-height: 1.4;
-    max-width: 420px;
-  }
-
-  .book-orb {
-    width: 150px;
-    height: 150px;
-  }
-
-  .book-hint {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 1rem;
-    font-weight: 700;
-    color: var(--muted);
-    flex-shrink: 0;
-  }
-
-  .belajar-tabs {
-    transition: opacity 220ms ease-out;
-  }
-
-  .belajar-shell.stage-focus .belajar-tabs {
-    opacity: 0.72;
-  }
-
-  .slide-progress {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 8px;
-    background: rgba(11, 16, 38, 0.55);
-  }
-
-  .slide-progress-fill {
-    display: block;
-    height: 100%;
-    border-radius: 0 999px 999px 0;
-    background: linear-gradient(90deg, #f59e0b, #fb923c);
-    transition: width 240ms ease-out;
   }
 
   .belajar-stepper {
@@ -2235,26 +2058,6 @@
     font-weight: 700;
     color: #ffffff;
     line-height: 1.4;
-  }
-
-  .slide-orb {
-    width: 190px;
-    height: 190px;
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    color: #ffffff;
-    background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.3), rgba(11, 16, 38, 0.55));
-    border: 3px solid rgba(255, 255, 255, 0.55);
-    box-shadow: 0 0 44px 8px rgba(129, 140, 248, 0.55);
-    flex-shrink: 0;
-  }
-
-  .slide-hint {
-    font-size: 1.4375rem;
-    line-height: 1.45;
-    color: rgba(243, 245, 255, 0.9);
-    max-width: 900px;
   }
 
   .project-steps {

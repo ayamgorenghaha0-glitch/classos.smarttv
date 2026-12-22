@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
   import ContentRow from './lib/components/ContentRow.svelte';
   import HeroBillboard from './lib/components/HeroBillboard.svelte';
+  import Icon from './lib/components/Icon.svelte';
   import InteractiveStage from './lib/components/InteractiveStage.svelte';
   import LoginView, { type LoginStatus } from './lib/components/LoginView.svelte';
   import PlayerOverlay from './lib/components/PlayerOverlay.svelte';
@@ -17,7 +18,7 @@
   import { nav } from './lib/nav/nav.svelte';
   import { focusManager } from './lib/navigation/focusManager.svelte';
   import { settings } from './lib/settings.svelte';
-  import { player } from './lib/stores/player.svelte';
+  import { player, fmtTime } from './lib/stores/player.svelte';
   import { resolveSavedImage, savedPlaylist, toSavedItem } from './lib/stores/playlist.svelte';
   import type { ContentRowData, MediaItem, MenuId, OverlayKind, SimPreset } from './lib/types';
 
@@ -67,9 +68,15 @@
    * 6 menu utama + 1 slot search + 3 slot kondisional mini-player (W6):
    * [judul/equalizer → NowPlaying], [Pause/Play], [X stop & clear].
    */
-  const sidebarCount = $derived(1 + menuItems.length + (player.info !== null ? 3 : 0));
+  const guestFootVisible = $derived(isGuest && player.info === null);
+  const guestFootIndex = 1 + menuItems.length;
+  const sidebarCount = $derived(
+    1 + menuItems.length + (player.info !== null ? 3 : 0) + (guestFootVisible ? 1 : 0)
+  );
   const npSlot = $derived(
-    focusManager.zone === 'sidebar' ? focusManager.sidebarIndex - (menuItems.length + 1) : -1
+    focusManager.zone === 'sidebar' && player.info !== null
+      ? focusManager.sidebarIndex - (menuItems.length + 1)
+      : -1
   );
   const nowPlayingFocused = $derived(npSlot === 0);
   const npToggleFocused = $derived(npSlot === 1);
@@ -128,11 +135,19 @@
   const savedMediaItems = $derived<MediaItem[]>(
     savedPlaylist.items.map((s) => {
       const img = resolveSavedImage(s, allCatalogItems);
+      // Category dari API bisa membawa id channel numerik ("StikerNews · 7") —
+      // buang segmen angka murni agar metadata hero tidak berakhir menggantung.
+      const category =
+        s.category
+          .split('·')
+          .map((part) => part.trim())
+          .filter((part) => part !== '' && !/^\d+$/.test(part))
+          .join(' · ') || s.category;
       return ({
       id: s.id,
       title: s.title,
-      synopsis: `Tersimpan di Playlist Saya · Kategori ${s.category}.`,
-      category: s.category,
+      synopsis: `Tersimpan di Playlist Saya · Kategori ${category}.`,
+      category,
       duration: s.duration ?? '02:30',
       durationSec: s.durationSec,
       badge: 'TERSIMPAN',
@@ -150,6 +165,43 @@
       });
     })
   );
+
+  /** Playlist Saya terisi: halaman khusus 2 kolom (cover + antrean), tanpa hero banner. */
+  const playlistFilled = $derived(
+    focusManager.activeMenu === 'playlist' && savedPlaylist.items.length > 0 && !searchActive
+  );
+  const playlistCover = $derived(savedMediaItems[0]?.thumbnail || savedMediaItems[0]?.imageUrl || '');
+  const playlistTotalSec = $derived(
+    savedPlaylist.items.reduce((sum, s) => sum + (s.durationSec || 0), 0)
+  );
+  const playlistTotalLabel = $derived.by(() => {
+    const sec = playlistTotalSec;
+    if (sec >= 3600) return `${Math.floor(sec / 3600)}j ${Math.floor((sec % 3600) / 60)}m`;
+    return fmtTime(sec);
+  });
+  /** Baris ghost minimal agar antrean selalu terbaca sebagai daftar (target 3 baris). */
+  const playlistPlaceholders = $derived(Math.max(0, 3 - savedPlaylist.items.length));
+  let plQueueEl = $state<HTMLElement | null>(null);
+
+  /** Putar seluruh antrean tersimpan; mode acak = shuffle Fisher-Yates. */
+  function playSavedQueue(shuffle = false): void {
+    const q = savedPlaylist.items.map((s) => s.track);
+    if (q.length === 0) return;
+    if (shuffle) {
+      for (let i = q.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [q[i], q[j]] = [q[j], q[i]];
+      }
+    }
+    player.load(q[0], true, q);
+    player.closeExpanded();
+    openPlayerFullscreenOverlay();
+  }
+
+  /** Baris ghost ke-N: ganjil -> Lagu Edukasi, genap -> Beranda. */
+  function placeholderMenu(j: number): { id: 'songs' | 'home'; index: number } {
+    return j % 2 === 1 ? { id: 'songs', index: 2 } : { id: 'home', index: 0 };
+  }
 
   /** Pecah tiap baris katalog menjadi chunk `cols` item agar 1 ContentRow = 1
    *  baris visual (grid full 5 kolom). Wajib untuk SEMUA menu non-Beranda —
@@ -287,6 +339,16 @@
     return focusedCard ? [focusedCard] : [];
   });
 
+  /** HeroBillboard tampil → topbar melayang di atas artwork & stage full-bleed. */
+  const billboardVisible = $derived(
+    activeQuizItem === null &&
+      !searchActive &&
+      !playlistFilled &&
+      focusManager.activeMenu !== 'character' &&
+      !(focusManager.activeMenu === 'playlist' && savedPlaylist.items.length === 0) &&
+      heroItems.length > 0
+  );
+
   const isInteractiveMenu = $derived(focusManager.activeMenu === 'character');
 
   const rawRowOffsetY = $derived.by(() => {
@@ -329,6 +391,22 @@
       });
       return;
     }
+    // Playlist Saya terisi: hero = 2 tombol (Putar Semua / Acak), rows =
+    // satu target per baris antrean (+ baris ghost hingga total 3 baris).
+    if (playlistFilled) {
+      focusManager.setConfig({
+        topbarCount,
+        heroRows: [2],
+        rowCounts: [
+          ...savedMediaItems.map(() => 1),
+          ...Array.from({ length: playlistPlaceholders }, () => 1)
+        ],
+        playerBarCount: 9,
+        sidebarMenuCount,
+        rowSubEnabled: false
+      });
+      return;
+    }
     const rowCounts =
       menu === 'home'
         ? rows.map((r) => Math.min(6, r.items.length))
@@ -343,15 +421,36 @@
             (rows[0]?.items.length ?? 0) > 1
             ? [5]
             : [3]
-          : [3];
+          : menu === 'playlist' && savedPlaylist.items.length === 0
+            ? [2]
+            : [3];
     focusManager.setConfig({
       topbarCount,
       heroRows,
       rowCounts,
       playerBarCount: 9,
       sidebarMenuCount,
-      rowSubEnabled: true
+      // Baris "Tersimpan" tidak merender pill "+ Playlist" — tanpa sub-fokus
+      // agar ArrowDown tidak mendarat di pill tak terlihat (Enter = unsave).
+      rowSubEnabled: !(
+        menu === 'playlist' &&
+        (rows[focusManager.rowIndex]?.id.startsWith('playlist-saved') ?? false)
+      )
     });
+  });
+
+  // Playlist Saya kosong: pindahkan fokus ke tombol utama kartu empty-state
+  // segera setelah masuk / setelah item terakhir dihapus (baris lama unmount).
+  $effect(() => {
+    if (
+      focusManager.activeMenu === 'playlist' &&
+      savedPlaylist.items.length === 0 &&
+      !searchActive &&
+      focusManager.zone === 'rows'
+    ) {
+      focusManager.rowSub = false;
+      focusManager.focusHero(0, 0);
+    }
   });
 
   $effect(() => {
@@ -368,7 +467,7 @@
     // Slot "Sedang Diputar" hilang saat tidak ada track: kembalikan fokus ke menu
     // sidebar terakhir yang valid (index menuItems.length = item menu paling bawah;
     // index 0 = input Search, index > menuItems.length = slot mini-player).
-    if (player.info === null && focusManager.sidebarIndex > menuItems.length) {
+    if (player.info === null && focusManager.sidebarIndex > menuItems.length + (isGuest ? 1 : 0)) {
       focusManager.sidebarIndex = menuItems.length;
     }
     if (player.barDismissed && focusManager.zone === 'player-bar') {
@@ -394,6 +493,17 @@
         return { top: r.top - trackTop, height: r.height };
       });
   }
+
+  // Antrean Playlist Saya: jaga baris terfokus tetap terlihat saat D-Pad
+  // menelusuri daftar (kontainer punya overflow internal, bukan rows-track).
+  $effect(() => {
+    if (!playlistFilled || !plQueueEl) return;
+    const idx = focusManager.rowIndex;
+    void idx;
+    plQueueEl
+      .querySelector<HTMLElement>(`[data-pl-row="${idx}"]`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+  });
 
   $effect(() => {
     // Posisi baris berubah saat menu/konten/search berganti → ukur ulang.
@@ -668,6 +778,10 @@
           if (searchResults.length > 0) focusManager.focusRowCard(0, 0);
           break;
         }
+        if (guestFootVisible && focusManager.sidebarIndex === guestFootIndex) {
+          openLoginModal();
+          break;
+        }
         const item = menuItems[focusManager.sidebarIndex - 1];
         if (item) selectMenu(item.id, focusManager.sidebarIndex - 1);
         break;
@@ -676,12 +790,30 @@
         topBarRef?.activateCurrent();
         break;
       case 'hero':
+        if (playlistFilled) {
+          playSavedQueue(focusManager.heroCol === 1);
+          break;
+        }
+        if (focusManager.activeMenu === 'playlist' && savedPlaylist.items.length === 0) {
+          if (isGuest && focusManager.heroCol === 0) openLoginModal();
+          else selectMenu('home', 0);
+          break;
+        }
         if (isInteractiveMenu) {
           interactiveStageRef?.activateCurrent();
         } else heroBillboardRef?.activateCurrent();
         break;
       case 'rows':
-        if (focusManager.activeMenu === 'settings') {
+        if (playlistFilled) {
+          const qi = focusManager.rowIndex;
+          if (qi < savedMediaItems.length) {
+            const item = savedMediaItems[qi];
+            if (item) launchMediaItem(item, savedMediaItems);
+          } else {
+            const target = placeholderMenu(qi - savedPlaylist.items.length);
+            selectMenu(target.id, target.index);
+          }
+        } else if (focusManager.activeMenu === 'settings') {
           settingsStageRef?.activateCurrent();
         } else if (focusManager.rowSub) {
           // Enter pada pill "+ Playlist" -> toggle simpan/hapus.
@@ -828,14 +960,34 @@
 
     switch (action) {
       case 'left':
+        // Playlist Saya terisi: kiri dari baris antrean -> tombol Shuffle.
+        if (playlistFilled && focusManager.zone === 'rows') {
+          focusManager.focusHero(0, 1);
+        } else {
+          focusManager.move('left', sidebarCount);
+        }
+        break;
       case 'up':
       case 'down':
         focusManager.move(action, sidebarCount);
         break;
       case 'right':
-        // Dari input Search: ArrowRight langsung ke kartu hasil pertama
-        // (bila ada hasil); selain itu perilaku sidebar normal.
+        // Playlist Saya terisi: sidebar -> Putar Semua; Shuffle -> baris 01.
         if (
+          playlistFilled &&
+          focusManager.zone === 'sidebar' &&
+          focusManager.sidebarIndex <= menuItems.length
+        ) {
+          focusManager.focusHero(0, 0);
+        } else if (
+          playlistFilled &&
+          focusManager.zone === 'hero' &&
+          focusManager.heroCol >= 1
+        ) {
+          focusManager.focusRowCard(0, 0);
+        } else if (
+          // Dari input Search: ArrowRight langsung ke kartu hasil pertama
+          // (bila ada hasil); selain itu perilaku sidebar normal.
           focusManager.zone === 'sidebar' &&
           focusManager.sidebarIndex === 0 &&
           searchResults.length > 0
@@ -917,6 +1069,11 @@
         searchQuery = '';
       }}
       profileName={profileLabel}
+      guestMode={isGuest}
+      footFocused={guestFootVisible &&
+        focusManager.zone === 'sidebar' &&
+        focusManager.sidebarIndex === guestFootIndex}
+      onOpenLogin={openLoginModal}
       currentTrack={player.info}
       currentTime={player.time}
       duration={player.duration}
@@ -930,21 +1087,23 @@
       onStop={() => player.stopAndClear()}
     />
 
-    <main class="canvas">
-      <TopBar
-        bind:this={topBarRef}
-        active={focusManager.zone === 'topbar'}
-        focusedCol={focusManager.topbarCol}
-        profileName={profileLabel}
-        guestMode={isGuest}
-        audioActive={player.info !== null}
-        menuLabel={activeMenuLabel}
-        onFocusCol={(col) => focusManager.focusTopbar(col)}
-        onOpenLogin={openLoginModal}
-        onOpenPlayer={openPlayerFullscreenOverlay}
-        onOpenSettings={() => selectMenu('settings', menuItems.length - 1)}
-        onRefresh={() => notify('Katalog audio diperbarui')}
-      />
+    <main class="canvas" class:billboard={billboardVisible}>
+      <div class="topbar-float">
+        <TopBar
+          bind:this={topBarRef}
+          active={focusManager.zone === 'topbar'}
+          focusedCol={focusManager.topbarCol}
+          profileName={profileLabel}
+          guestMode={isGuest}
+          audioActive={player.info !== null}
+          menuLabel={activeMenuLabel}
+          onFocusCol={(col) => focusManager.focusTopbar(col)}
+          onOpenLogin={openLoginModal}
+          onOpenPlayer={openPlayerFullscreenOverlay}
+          onOpenSettings={() => selectMenu('settings', menuItems.length - 1)}
+          onRefresh={() => notify('Katalog audio diperbarui')}
+        />
+      </div>
 
       <div class="stage-body">
         {#if focusManager.activeMenu === 'settings'}
@@ -974,6 +1133,210 @@
           />
         {:else}
           <div class="tv-layout">
+            {#if playlistFilled}
+              <div class="pl-wrap">
+                <div class="pl-grid">
+                  <div class="pl-left">
+                    <div
+                      class="pl-cover"
+                      style:background={savedMediaItems[0]?.theme.gradient ?? 'linear-gradient(140deg,#1b2260,#121c4d)'}
+                    >
+                      {#if playlistCover}
+                        <img
+                          src={playlistCover}
+                          alt={savedMediaItems[0]?.title ?? 'Playlist Saya'}
+                          onerror={(e) => {
+                            (e.currentTarget as HTMLElement).style.display = 'none';
+                          }}
+                        />
+                      {:else}
+                        <Icon name={savedMediaItems[0]?.theme.icon ?? 'playlist'} size={104} strokeWidth={1.4} />
+                      {/if}
+                    </div>
+                    <h2 class="pl-title">Playlist Saya</h2>
+                    <p class="pl-sub">{savedPlaylist.items.length} konten · {playlistTotalLabel}</p>
+                    <div class="pl-actions">
+                      <button
+                        type="button"
+                        class="pl-btn primary"
+                        class:focused={focusManager.zone === 'hero' && focusManager.heroCol === 0}
+                        onclick={() => playSavedQueue(false)}
+                        onmouseenter={() => focusManager.focusHero(0, 0)}
+                      >
+                        <Icon name="play" size={30} />
+                        <span>Putar Semua</span>
+                      </button>
+                      <button
+                        type="button"
+                        class="pl-btn shuffle"
+                        class:focused={focusManager.zone === 'hero' && focusManager.heroCol === 1}
+                        aria-label="Putar acak"
+                        onclick={() => playSavedQueue(true)}
+                        onmouseenter={() => focusManager.focusHero(0, 1)}
+                      >
+                        <Icon name="shuffle" size={32} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="pl-right">
+                    <p class="pl-label">Semua Konten</p>
+                    <div class="pl-queue" bind:this={plQueueEl}>
+                      {#each savedMediaItems as item, i (item.id)}
+                        {@const qFocused =
+                          focusManager.zone === 'rows' && focusManager.rowIndex === i}
+                        <button
+                          type="button"
+                          class="pl-row"
+                          class:focused={qFocused}
+                          data-pl-row={i}
+                          onclick={() => launchMediaItem(item, savedMediaItems)}
+                          onmouseenter={() => focusManager.focusRowCard(i, 0)}
+                        >
+                          <span class="pl-idx">{String(i + 1).padStart(2, '0')}</span>
+                          <span class="pl-thumb">
+                            {#if item.thumbnail || item.imageUrl}
+                              <img
+                                src={item.thumbnail || item.imageUrl}
+                                alt=""
+                                loading="lazy"
+                                onerror={(e) => {
+                                  (e.currentTarget as HTMLElement).style.display = 'none';
+                                }}
+                              />
+                            {:else}
+                              <Icon name={item.theme.icon} size={30} strokeWidth={1.7} />
+                            {/if}
+                          </span>
+                          <span class="pl-text">
+                            <strong>{item.title}</strong>
+                            <span>{item.category}</span>
+                          </span>
+                          <span class="pl-dur">{item.duration}</span>
+                          {#if qFocused}
+                            <span class="pl-live" aria-hidden="true">
+                              <Icon name="audio" size={26} />
+                            </span>
+                          {/if}
+                        </button>
+                      {/each}
+                      {#each Array.from({ length: playlistPlaceholders }) as _, j (j)}
+                        {@const pIdx = savedPlaylist.items.length + j}
+                        {@const target = placeholderMenu(j)}
+                        <button
+                          type="button"
+                          class="pl-row ghost"
+                          class:focused={
+                            focusManager.zone === 'rows' && focusManager.rowIndex === pIdx
+                          }
+                          data-pl-row={pIdx}
+                          onclick={() => selectMenu(target.id, target.index)}
+                          onmouseenter={() => focusManager.focusRowCard(pIdx, 0)}
+                        >
+                          <span class="pl-idx">{String(pIdx + 1).padStart(2, '0')}</span>
+                          <span class="pl-thumb ghost-thumb">
+                            <Icon name="plus" size={30} strokeWidth={1.8} />
+                          </span>
+                          <span class="pl-text">
+                            <strong>Tambah konten dari katalog</strong>
+                            <span>{target.id === 'songs' ? 'Jelajahi Lagu Edukasi' : 'Jelajahi Beranda'}</span>
+                          </span>
+                          <span class="pl-dur">—</span>
+                        </button>
+                      {/each}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            {:else if focusManager.activeMenu === 'playlist' && savedPlaylist.items.length === 0 && !searchActive}
+              <div class="playlist-empty">
+                <div class="pe-grid" role="group" aria-label="Playlist Saya kosong">
+                  <div class="pe-copy">
+                    <span class="pe-label">Playlist Saya</span>
+                    {#if isGuest}
+                      <h2 class="pe-title">Simpan Playlist Favoritmu</h2>
+                      <p class="pe-sub">
+                        Masuk untuk membuat daftar putar dan menyimpan lagu edukasi favoritmu di TV.
+                      </p>
+                      <div class="pe-actions">
+                        <button
+                          type="button"
+                          class="pe-btn primary"
+                          class:focused={focusManager.zone === 'hero' && focusManager.heroCol === 0}
+                          onclick={openLoginModal}
+                          onmouseenter={() => focusManager.focusHero(0, 0)}
+                        >
+                          Masuk Sekarang
+                        </button>
+                        <button
+                          type="button"
+                          class="pe-btn secondary"
+                          class:focused={focusManager.zone === 'hero' && focusManager.heroCol === 1}
+                          onclick={() => selectMenu('home', 0)}
+                          onmouseenter={() => focusManager.focusHero(0, 1)}
+                        >
+                          Jelajahi Katalog
+                        </button>
+                      </div>
+                    {:else}
+                      <h2 class="pe-title">Belum Ada Playlist</h2>
+                      <p class="pe-sub">
+                        Tambahkan lagu atau materi favoritmu agar mudah diputar ulang.
+                      </p>
+                      <div class="pe-actions">
+                        <button
+                          type="button"
+                          class="pe-btn primary"
+                          class:focused={focusManager.zone === 'hero' && focusManager.heroCol === 0}
+                          onclick={() => selectMenu('home', 0)}
+                          onmouseenter={() => focusManager.focusHero(0, 0)}
+                        >
+                          Jelajahi Katalog
+                        </button>
+                        <button
+                          type="button"
+                          class="pe-btn secondary"
+                          class:focused={focusManager.zone === 'hero' && focusManager.heroCol === 1}
+                          onclick={() => selectMenu('home', 0)}
+                          onmouseenter={() => focusManager.focusHero(0, 1)}
+                        >
+                          Kembali
+                        </button>
+                      </div>
+                    {/if}
+                  </div>
+
+                  <div class="pe-visual" aria-hidden="true">
+                    <div class="pe-stack">
+                      <div class="pe-preview pv-1">
+                        <span class="pe-picon"><Icon name="music" size={30} strokeWidth={1.8} /></span>
+                        <span class="pe-ptext">
+                          <strong>Fokus Pagi</strong>
+                          <span>12 lagu edukasi</span>
+                        </span>
+                        <span class="pe-pplay"><Icon name="play" size={20} /></span>
+                      </div>
+                      <div class="pe-preview pv-2">
+                        <span class="pe-picon"><Icon name="music" size={30} strokeWidth={1.8} /></span>
+                        <span class="pe-ptext">
+                          <strong>Lagu Edukasi</strong>
+                          <span>8 podcast &amp; lagu</span>
+                        </span>
+                        <span class="pe-pplay"><Icon name="play" size={20} /></span>
+                      </div>
+                      <div class="pe-preview pv-3">
+                        <span class="pe-picon"><Icon name="star" size={30} strokeWidth={1.8} /></span>
+                        <span class="pe-ptext">
+                          <strong>Cerita Malam</strong>
+                          <span>5 cerita pengantar tidur</span>
+                        </span>
+                        <span class="pe-pplay"><Icon name="play" size={20} /></span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            {:else}
             <div class="rows-viewport" bind:this={rowsViewportEl}>
               <div
                 class="rows-track"
@@ -1001,6 +1364,10 @@
                     heroCol={focusManager.heroCol}
                     focusZone={focusManager.zone}
                     overlayOpen={overlayMode !== null}
+                    wideScrim={
+                      (focusManager.activeMenu === 'playlist' && savedPlaylist.items.length > 0) ||
+                      focusManager.activeMenu === 'home'
+                    }
                     isSaved={(id) => savedPlaylist.has(id)}
                     onPlay={handleHeroPrimary}
                     onTogglePlaylist={togglePlaylistSave}
@@ -1016,6 +1383,7 @@
                     rowIdx={rIdx}
                     isRowActive={focusManager.zone === 'rows' && focusManager.rowIndex === rIdx}
                     focusedCol={focusManager.colIndex}
+                    savedRow={row.id.startsWith('playlist-saved')}
                     subFocused={focusManager.zone === 'rows' && focusManager.rowSub && focusManager.rowIndex === rIdx}
                     isSaved={(id) => savedPlaylist.has(id)}
                     onSelectCard={(item, rowItems) => launchMediaItem(item, rowItems)}
@@ -1035,6 +1403,7 @@
                 {/if}
               </div>
             </div>
+            {/if}
           </div>
         {/if}
       </div>
@@ -1119,6 +1488,49 @@
     overflow-x: clip;
   }
 
+  .topbar-float {
+    position: relative;
+  }
+
+  /* Mode billboard: topbar transparan melayang di atas artwork hero. */
+  .canvas.billboard .topbar-float {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 20;
+    padding: 0 var(--safe-x);
+    box-sizing: border-box;
+  }
+
+  .canvas.billboard .topbar-float::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 170px;
+    background: linear-gradient(
+      180deg,
+      rgba(6, 9, 26, 0.62) 0%,
+      rgba(6, 9, 26, 0.28) 55%,
+      transparent 100%
+    );
+    pointer-events: none;
+    z-index: -1;
+  }
+
+  /* Stage-body menembus padding canvas agar artwork hero sampai ke tepi layar. */
+  .canvas.billboard .stage-body {
+    margin: calc(-1 * var(--safe-y)) calc(-1 * var(--safe-x)) 0;
+  }
+
+  /* Kartu baris tetap inset safe-x; hanya hero yang full-bleed. */
+  .canvas.billboard .rows-viewport {
+    padding-left: calc(6px + var(--safe-x));
+    padding-right: calc(18px + var(--safe-x));
+  }
+
   .stage-body {
     flex: 1;
     min-height: 0;
@@ -1151,6 +1563,538 @@
     gap: 20px;
     transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
     will-change: transform;
+  }
+
+  /* ===== Playlist Saya terisi: layout 2 kolom ala Apple Music/Spotify TV ===== */
+  .pl-wrap {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    place-items: center;
+    padding: 8px 0 16px;
+    overflow: hidden;
+  }
+
+  .pl-grid {
+    width: 100%;
+    max-width: 1520px;
+    margin: 0 auto;
+    box-sizing: border-box;
+    padding: 32px 48px;
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 56px;
+    align-items: center;
+  }
+
+  .pl-left {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 22px;
+    min-width: 0;
+  }
+
+  .pl-cover {
+    width: min(420px, 100%);
+    aspect-ratio: 1 / 1;
+    border-radius: 24px;
+    display: grid;
+    place-items: center;
+    color: #ffffff;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow:
+      0 24px 60px rgba(3, 6, 20, 0.55),
+      0 4px 16px rgba(124, 58, 237, 0.25);
+  }
+
+  .pl-cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .pl-title {
+    margin: 0;
+    font-size: 3rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--text);
+  }
+
+  .pl-sub {
+    margin: -10px 0 0;
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.55);
+  }
+
+  .pl-actions {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-top: 10px;
+  }
+
+  .pl-btn {
+    height: 64px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    font-size: 1.25rem;
+    font-weight: 800;
+    border: 1px solid transparent;
+    transition: transform 140ms ease-out, box-shadow 140ms ease-out, background 140ms ease-out;
+    cursor: pointer;
+  }
+
+  .pl-btn.primary {
+    min-width: 300px;
+    padding: 0 36px;
+    color: #0b1020;
+    background: #ffffff;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+
+  .pl-btn.shuffle {
+    width: 64px;
+    height: 64px;
+    padding: 0;
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+
+  .pl-btn.focused {
+    transform: scale(1.05);
+  }
+
+  .pl-btn.primary.focused {
+    box-shadow:
+      0 0 0 3px #ffffff,
+      0 0 0 6px rgba(168, 85, 247, 0.55),
+      0 12px 30px rgba(124, 58, 237, 0.4);
+  }
+
+  .pl-btn.shuffle.focused {
+    color: #ffffff;
+    background: rgba(124, 58, 237, 0.3);
+    box-shadow:
+      0 0 0 3px #ffffff,
+      0 0 0 6px rgba(168, 85, 247, 0.5),
+      0 0 18px rgba(168, 85, 247, 0.45);
+  }
+
+  .pl-right {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .pl-label {
+    margin: 0 0 22px;
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.6);
+  }
+
+  .pl-queue {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-height: 800px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: none;
+    padding: 2px 4px 2px 2px;
+  }
+
+  .pl-queue::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pl-row {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    width: 100%;
+    padding: 24px 28px;
+    border-radius: 16px;
+    border: 1px solid transparent;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    transition: all 200ms ease-out;
+  }
+
+  .pl-row.focused {
+    background: rgba(255, 255, 255, 0.1);
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.4),
+      0 6px 20px rgba(0, 0, 0, 0.28);
+    transform: scale(1.015);
+  }
+
+  .pl-row:active {
+    transform: scale(0.98);
+  }
+
+  .pl-idx {
+    width: 48px;
+    flex-shrink: 0;
+    font-size: 1.5rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: rgba(255, 255, 255, 0.45);
+    text-align: right;
+  }
+
+  .pl-row.focused .pl-idx {
+    color: rgba(255, 255, 255, 0.85);
+  }
+
+  .pl-thumb {
+    width: 128px;
+    aspect-ratio: 16 / 9;
+    flex-shrink: 0;
+    border-radius: 12px;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    color: #ffffff;
+    background: rgba(8, 13, 36, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .pl-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .pl-thumb.ghost-thumb {
+    color: rgba(255, 255, 255, 0.5);
+    background: transparent;
+    border-style: dashed;
+    border-color: rgba(255, 255, 255, 0.22);
+  }
+
+  .pl-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .pl-text strong {
+    font-size: 1.5rem;
+    font-weight: 600;
+    color: #f2f4ff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pl-text span {
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.55);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pl-dur {
+    flex-shrink: 0;
+    font-size: 1.25rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: rgba(255, 255, 255, 0.6);
+  }
+
+  .pl-live {
+    flex-shrink: 0;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    color: #c4b5fd;
+    background: rgba(124, 58, 237, 0.35);
+    border: 1px solid rgba(196, 181, 253, 0.4);
+  }
+
+  .pl-row.ghost {
+    border: 1.5px dashed rgba(255, 255, 255, 0.18);
+  }
+
+  .pl-row.ghost .pl-text strong {
+    color: rgba(255, 255, 255, 0.6);
+    font-weight: 600;
+  }
+
+  .pl-row.ghost.focused {
+    border-color: rgba(255, 255, 255, 0.35);
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  @media (min-width: 901px) {
+    .pl-left {
+      position: sticky;
+      top: 32px;
+      align-self: start;
+    }
+  }
+
+  @media (max-width: 900px) {
+    .pl-grid {
+      grid-template-columns: 1fr;
+      gap: 32px;
+      align-items: start;
+      padding: 24px 24px 32px;
+    }
+    .pl-cover {
+      width: min(320px, 100%);
+    }
+    .pl-queue {
+      max-height: 52vh;
+    }
+  }
+
+  .playlist-empty {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    overflow: hidden;
+    padding: 12px 0 44px;
+  }
+
+  /* Ambient sudut: indigo/violet lembut yang larut ke navy gelap.
+     Statis (tanpa animasi/filter) agar aman untuk GPU TV. */
+  .playlist-empty::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(
+        62% 85% at 88% 8%,
+        rgba(99, 102, 241, 0.18) 0%,
+        rgba(124, 58, 237, 0.1) 42%,
+        transparent 72%
+      ),
+      radial-gradient(
+        45% 65% at 6% 96%,
+        rgba(67, 56, 202, 0.12) 0%,
+        transparent 70%
+      );
+  }
+
+  .pe-grid {
+    position: relative;
+    z-index: 1;
+    width: min(1520px, 100%);
+    height: 100%;
+    margin: 0 auto;
+    padding: 0 64px;
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+    gap: 48px;
+    align-items: center;
+  }
+
+  .pe-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 20px;
+    max-width: 620px;
+  }
+
+  .pe-label {
+    font-size: 0.95rem;
+    font-weight: 800;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: #a78bfa;
+  }
+
+  .pe-title {
+    font-size: 2.25rem;
+    line-height: 1.15;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    color: var(--text);
+  }
+
+  .pe-sub {
+    max-width: 28rem;
+    font-size: 1.0625rem;
+    line-height: 1.5;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.7);
+  }
+
+  .pe-actions {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-top: 10px;
+  }
+
+  .pe-btn {
+    min-width: 230px;
+    height: 58px;
+    padding: 0 30px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.125rem;
+    font-weight: 800;
+    border: 1px solid transparent;
+    transition: transform 140ms ease-out, box-shadow 140ms ease-out, background 140ms ease-out, border-color 140ms ease-out;
+  }
+
+  .pe-btn.primary {
+    color: #ffffff;
+    background: #7c3aed;
+    box-shadow: 0 10px 26px rgba(124, 58, 237, 0.35);
+  }
+
+  .pe-btn.secondary {
+    color: #dfe3ff;
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.15);
+  }
+
+  .pe-btn.focused {
+    transform: scale(1.04);
+  }
+
+  .pe-btn.primary.focused {
+    box-shadow:
+      0 0 0 3px #ffffff,
+      0 0 0 6px rgba(168, 85, 247, 0.55),
+      0 12px 30px rgba(124, 58, 237, 0.45);
+  }
+
+  .pe-btn.secondary.focused {
+    color: #ffffff;
+    background: rgba(124, 58, 237, 0.28);
+    box-shadow:
+      0 0 0 3px #ffffff,
+      0 0 0 6px rgba(168, 85, 247, 0.5),
+      0 0 18px rgba(168, 85, 247, 0.45);
+  }
+
+  /* Kolom kanan: preview kartu playlist non-interaktif. */
+  .pe-visual {
+    position: relative;
+    height: 100%;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+  }
+
+  .pe-stack {
+    position: relative;
+    width: min(430px, 100%);
+    height: 520px;
+  }
+
+  .pe-preview {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    height: 136px;
+    border-radius: 20px;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 0 22px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow:
+      0 16px 36px rgba(3, 6, 20, 0.45),
+      inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  }
+
+  .pv-1 {
+    top: 1%;
+    transform: rotate(-3deg) translateX(-12px);
+    background: linear-gradient(115deg, rgba(251, 191, 36, 0.2), rgba(124, 58, 237, 0.3) 60%, rgba(30, 27, 75, 0.55));
+  }
+
+  .pv-2 {
+    top: 37%;
+    transform: rotate(2deg) translateX(14px);
+    background: linear-gradient(115deg, rgba(124, 58, 237, 0.34), rgba(59, 130, 246, 0.22) 65%, rgba(17, 24, 56, 0.55));
+  }
+
+  .pv-3 {
+    top: 73%;
+    transform: rotate(-1.5deg) translateX(-6px);
+    background: linear-gradient(115deg, rgba(49, 46, 129, 0.55), rgba(124, 58, 237, 0.3) 70%, rgba(15, 23, 55, 0.6));
+  }
+
+  .pe-picon {
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    color: #ffffff;
+    background: rgba(8, 13, 36, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+  }
+
+  .pe-ptext {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .pe-ptext strong {
+    font-size: 1.2rem;
+    font-weight: 800;
+    color: #f2f4ff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pe-ptext span {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.65);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pe-pplay {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.2);
   }
 
   .search-empty {

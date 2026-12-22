@@ -10,6 +10,13 @@
     subFocused?: boolean;
     isLeftEdge: boolean;
     saved?: boolean;
+    /** Kartu di baris "Tersimpan di Playlist Saya": 16:9, hanya badge durasi. */
+    savedCard?: boolean;
+    /** Kartu baris Beranda: tanpa centang hijau, hanya badge durasi translusen. */
+    homeCard?: boolean;
+    quietBadge?: boolean;
+    /** Kartu "Lanjutkan Belajar" di Beranda: thumbnail landscape 16:9. */
+    wideThumb?: boolean;
     onSelect: () => void;
     onTogglePlaylist?: (item: MediaItem) => void;
     onFocusMouse?: () => void;
@@ -20,6 +27,10 @@
     subFocused = false,
     isLeftEdge,
     saved = false,
+    savedCard = false,
+    homeCard = false,
+    quietBadge = false,
+    wideThumb = false,
     onSelect,
     onTogglePlaylist,
     onFocusMouse
@@ -27,6 +38,10 @@
 
   const badgeText = $derived(
     item.locked ? 'Terkunci' : item.level ? `${item.level} · ${item.duration}` : item.duration
+  );
+  // Beranda: badge tunggal hanya durasi ("03:00"), tanpa prefiks level.
+  const pillText = $derived(
+    quietBadge || (homeCard && !item.locked) ? item.duration || badgeText : badgeText
   );
 
   let cardEl = $state<HTMLDivElement | null>(null);
@@ -47,6 +62,10 @@
   class:focused
   class:sub-focused={subFocused}
   class:edge-left={isLeftEdge}
+  class:saved-card={savedCard}
+  class:home-card={homeCard}
+  class:quiet-badge={quietBadge}
+  class:wide-thumb={wideThumb}
   role="group"
   aria-label={item.title}
   onmouseenter={onFocusMouse}
@@ -72,7 +91,7 @@
       <div class="thumb-scrim"></div>
 
       <div class="thumb-top">
-        {#if saved}
+        {#if saved && !savedCard && !homeCard && !quietBadge}
           <span class="saved-dot" title="Tersimpan di Playlist">
             <Icon name="check" size={12} strokeWidth={3} />
           </span>
@@ -81,7 +100,7 @@
           {#if item.locked}
             <Icon name="lock" size={12} strokeWidth={2.3} />
           {/if}
-          {badgeText}
+          {pillText}
         </span>
       </div>
 
@@ -97,7 +116,7 @@
     </div>
   </button>
 
-  {#if onTogglePlaylist}
+  {#if onTogglePlaylist && !savedCard}
     <button
       type="button"
       class="playlist-pill"
@@ -168,6 +187,63 @@
   .card.focused .thumb {
     border-color: #6366f1;
     box-shadow: 0 0 0 3px #6366f1, 0 12px 28px rgba(11, 16, 38, 0.7);
+  }
+
+  /* Varian kartu Playlist Saya: rasio 16:9 + ring halus saat hover
+     (fokus D-Pad tetap memakai ring .focused di atas). */
+  .card.saved-card .thumb {
+    aspect-ratio: 16 / 9;
+  }
+
+  /* "Lanjutkan Belajar" di Beranda: thumbnail landscape 16:9 yang lebih pendek. */
+  .card.wide-thumb .thumb {
+    aspect-ratio: 16 / 9;
+  }
+
+  /* Beranda: badge durasi satu-satunya — gelap translusen, tanpa garis tegas. */
+  .card.home-card .pill {
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 6px;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    background: rgba(6, 9, 26, 0.55);
+    border-color: rgba(255, 255, 255, 0.16);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+
+  .card.quiet-badge .pill {
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 6px;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    background: rgba(6, 9, 26, 0.55);
+    border-color: rgba(255, 255, 255, 0.16);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+
+  /* Beranda: status tersimpan tidak memakai hijau — tetap glass netral. */
+  .card.home-card .playlist-pill.saved {
+    background: rgba(11, 16, 38, 0.92);
+    border-color: rgba(255, 255, 255, 0.4);
+    color: #f8fafc;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.5);
+  }
+
+  .card.home-card .playlist-pill.saved.sub-focused {
+    background: #6366f1;
+    box-shadow:
+      0 0 0 2px #ffffff,
+      0 0 0 5px rgba(99, 102, 241, 0.7),
+      0 0 20px rgba(99, 102, 241, 0.75);
+  }
+
+  .card.saved-card:hover .thumb {
+    border-color: rgba(99, 102, 241, 0.75);
+    box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.4), 0 12px 28px rgba(11, 16, 38, 0.7);
   }
 
   .thumb-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }

@@ -1,0 +1,758 @@
+{
+  "info": {
+    "name": "ClassOS - Akun Guru: Login, Playlist & Favorit",
+    "description": "# ClassOS - Alur akun guru: login, playlist, favorit\n\nCollection ini hanya mencakup API yang dipakai fitur **Teacher Mode** di ClassOS.\n\n## Urutan pemakaian (jalankan berurutan)\n1. **Login Sekolah** - isi variabel `site_token`; token akses tersimpan otomatis.\n2. **Hubungkan Akun Guru (Scan Uniq ID)** - isi variabel `uniq_id` (isi QR/kode manual guru); `teacher_user_id` tersimpan otomatis.\n3. **Daftar Playlist** - `playlist_id` (playlist pertama) tersimpan otomatis.\n4. **Detail Playlist** - isi konten playlist tersebut.\n5. **Daftar Favorit** - konten favorit guru.\n\n## Variabel environment\n| Variabel | Diisi oleh | Keterangan |\n|---|---|---|\n| `base_url` | manual (sudah terisi) | Base URL API dashboard |\n| `site_token` | **manual** | Kode token sekolah untuk login |\n| `uniq_id` | **manual** | Isi QR / kode manual dari akun guru |\n| `access_token` | otomatis (Login) | Bearer token untuk semua request lain |\n| `refresh_token` | otomatis (Login) | Untuk memperbarui access token |\n| `teacher_user_id` | otomatis (Scan) | ID guru, dipakai di playlist & favorit |\n| `playlist_id` | otomatis (Playlist) | ID playlist yang dilihat detailnya |\n\n## Autentikasi\nSemua request kecuali Login memakai header `Authorization: Bearer {{access_token}}` (diatur di level collection). Jika menerima **401**, jalankan ulang **Login Sekolah** untuk mendapat token baru.\n\n## Catatan\n- Semua contoh response memakai **data fiktif** untuk menjelaskan bentuk data. Isi sebenarnya berbeda per akun.\n- Lihat tab *Examples* di tiap request untuk contoh response sukses dan gagal.\n- Field yang bernilai `null` (mis. `podcast_url`) artinya konten tidak memiliki versi tersebut.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{access_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "1. Autentikasi",
+      "description": "Login sekolah lalu hubungkan akun guru.",
+      "item": [
+        {
+          "name": "1.1 Login Sekolah",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{site_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "login"
+              ]
+            },
+            "description": "**Login sekolah.** Menukar *token sekolah* dengan `accessToken` + `refreshToken`.\n\nHasilnya otomatis disimpan ke environment (`access_token`, `refresh_token`) oleh test script, jadi request lain di collection ini tidak perlu diisi token manual.\n\nPerhatikan: ini login **sekolah/perangkat**, bukan login guru. Identitas guru ditautkan di langkah berikutnya."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Login berhasil & ada token', () => { pm.expect(r.success).to.eql(true); pm.expect(r.data.tokens.accessToken).to.be.a('string'); });",
+                  "pm.environment.set('access_token', r.data.tokens.accessToken);",
+                  "pm.environment.set('refresh_token', r.data.tokens.refreshToken);"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 - Berhasil",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"{{site_token}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/v1/login",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "login"
+                  ]
+                },
+                "description": "**Login sekolah.** Menukar *token sekolah* dengan `accessToken` + `refreshToken`.\n\nHasilnya otomatis disimpan ke environment (`access_token`, `refresh_token`) oleh test script, jadi request lain di collection ini tidak perlu diisi token manual.\n\nPerhatikan: ini login **sekolah/perangkat**, bukan login guru. Identitas guru ditautkan di langkah berikutnya."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"success\": true,\n  \"message\": \"Login berhasil\",\n  \"data\": {\n    \"name_site\": \"SDN Contoh 01\",\n    \"logo_site\": \"https://cdn.contoh.id/logo/sdn-contoh-01.png\",\n    \"isTrial\": false,\n    \"expired_at\": \"2027-12-31\",\n    \"sisa_hari_aktif\": 400,\n    \"tokens\": {\n      \"accessToken\": \"eyJhbGciOi...(access token JWT)...\",\n      \"refreshToken\": \"eyJhbGciOi...(refresh token JWT)...\"\n    }\n  }\n}"
+            },
+            {
+              "name": "401 - Token sekolah salah",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"{{site_token}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/v1/login",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "login"
+                  ]
+                },
+                "description": "**Login sekolah.** Menukar *token sekolah* dengan `accessToken` + `refreshToken`.\n\nHasilnya otomatis disimpan ke environment (`access_token`, `refresh_token`) oleh test script, jadi request lain di collection ini tidak perlu diisi token manual.\n\nPerhatikan: ini login **sekolah/perangkat**, bukan login guru. Identitas guru ditautkan di langkah berikutnya."
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"success\": false,\n  \"message\": \"Token tidak valid\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "1.2 Hubungkan Akun Guru (Scan Uniq ID)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uniq_id\": \"{{uniq_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/scan-uniq-id",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "scan-uniq-id"
+              ]
+            },
+            "description": "**Hubungkan akun guru.** Di aplikasi, guru memindai QR atau mengetik kode manual; isi QR/kode itu dikirim sebagai `uniq_id`.\n\nResponse berisi profil guru. Yang terpenting adalah `data.user_id`, dipakai sebagai `user_id` pada request favorit dan playlist. Test script menyimpannya otomatis ke `teacher_user_id`.\n\nJika kode salah/kedaluwarsa, response tidak berisi `data` (lihat contoh \"Kode tidak valid\")."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Ada data guru', () => pm.expect(r.data && r.data.user_id).to.exist);",
+                  "if (r.data) pm.environment.set('teacher_user_id', String(r.data.user_id));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 - Berhasil (kode valid)",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"uniq_id\": \"{{uniq_id}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/v1/scan-uniq-id",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "scan-uniq-id"
+                  ]
+                },
+                "description": "**Hubungkan akun guru.** Di aplikasi, guru memindai QR atau mengetik kode manual; isi QR/kode itu dikirim sebagai `uniq_id`.\n\nResponse berisi profil guru. Yang terpenting adalah `data.user_id`, dipakai sebagai `user_id` pada request favorit dan playlist. Test script menyimpannya otomatis ke `teacher_user_id`.\n\nJika kode salah/kedaluwarsa, response tidak berisi `data` (lihat contoh \"Kode tidak valid\")."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"name\": \"Bu Ratna Contoh\",\n    \"photo\": \"https://cdn.contoh.id/foto/guru-9001.jpg\",\n    \"token\": \"TKN-9001-xxxx\",\n    \"user_id\": \"9001\"\n  }\n}"
+            },
+            {
+              "name": "Kode tidak valid / kedaluwarsa",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"uniq_id\": \"{{uniq_id}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/v1/scan-uniq-id",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "scan-uniq-id"
+                  ]
+                },
+                "description": "**Hubungkan akun guru.** Di aplikasi, guru memindai QR atau mengetik kode manual; isi QR/kode itu dikirim sebagai `uniq_id`.\n\nResponse berisi profil guru. Yang terpenting adalah `data.user_id`, dipakai sebagai `user_id` pada request favorit dan playlist. Test script menyimpannya otomatis ke `teacher_user_id`.\n\nJika kode salah/kedaluwarsa, response tidak berisi `data` (lihat contoh \"Kode tidak valid\")."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"success\": false,\n  \"message\": \"Kode tidak valid atau sudah kadaluarsa.\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Playlist Guru",
+      "description": "Dipakai di tab **Playlist** pada menu Favorit & Playlist.",
+      "item": [
+        {
+          "name": "2.1 Daftar Playlist",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"{{teacher_user_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/Show_Playlists",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "Show_Playlists"
+              ]
+            },
+            "description": "**Daftar playlist milik guru.**\n\nBody: `user_id` = `data.user_id` dari Scan Uniq ID.\n\nSetiap item: `id` (dipakai untuk detail), `name`, `content_count` (jumlah konten), `thumbnail_url`, `thumbnail_title`.\n\nTest script menyimpan `id` playlist pertama ke `playlist_id`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('data berupa array', () => pm.expect(r.data).to.be.an('array'));",
+                  "if (r.data && r.data.length) pm.environment.set('playlist_id', String(r.data[0].id));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 - Berhasil",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"user_id\": \"{{teacher_user_id}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/v1/Show_Playlists",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "Show_Playlists"
+                  ]
+                },
+                "description": "**Daftar playlist milik guru.**\n\nBody: `user_id` = `data.user_id` dari Scan Uniq ID.\n\nSetiap item: `id` (dipakai untuk detail), `name`, `content_count` (jumlah konten), `thumbnail_url`, `thumbnail_title`.\n\nTest script menyimpan `id` playlist pertama ke `playlist_id`."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"success\": true,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"name\": \"Pelajaran IPA Minggu Ini\",\n      \"content_count\": 4,\n      \"thumbnail_url\": \"https://cdn.contoh.id/img/pelangi.jpg\",\n      \"thumbnail_title\": \"Mengapa Pelangi Muncul Setelah Hujan?\"\n    },\n    {\n      \"id\": 2,\n      \"name\": \"Karakter & Literasi\",\n      \"content_count\": 3,\n      \"thumbnail_url\": \"https://cdn.contoh.id/img/digital.jpg\",\n      \"thumbnail_title\": \"Bijak di Dunia Digital\"\n    }\n  ]\n}"
+            },
+            {
+              "name": "200 - Guru belum punya playlist",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"user_id\": \"{{teacher_user_id}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/v1/Show_Playlists",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "Show_Playlists"
+                  ]
+                },
+                "description": "**Daftar playlist milik guru.**\n\nBody: `user_id` = `data.user_id` dari Scan Uniq ID.\n\nSetiap item: `id` (dipakai untuk detail), `name`, `content_count` (jumlah konten), `thumbnail_url`, `thumbnail_title`.\n\nTest script menyimpan `id` playlist pertama ke `playlist_id`."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"success\": true,\n  \"data\": []\n}"
+            },
+            {
+              "name": "401 - Token tidak valid / kedaluwarsa",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"user_id\": \"{{teacher_user_id}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/v1/Show_Playlists",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "Show_Playlists"
+                  ]
+                },
+                "description": "**Daftar playlist milik guru.**\n\nBody: `user_id` = `data.user_id` dari Scan Uniq ID.\n\nSetiap item: `id` (dipakai untuk detail), `name`, `content_count` (jumlah konten), `thumbnail_url`, `thumbnail_title`.\n\nTest script menyimpan `id` playlist pertama ke `playlist_id`."
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"success\": false,\n  \"message\": \"Unauthorized\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "2.2 Detail Playlist",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"playlist_id\": \"{{playlist_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/Show_Playlist",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "Show_Playlist"
+              ]
+            },
+            "description": "**Isi (daftar konten) dalam satu playlist.**\n\nBody: `playlist_id` = `id` dari Show Playlists.\n\nSetiap item adalah konten dengan struktur yang sama seperti favorit (lihat tabel field di deskripsi folder)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('data berupa array konten', () => pm.expect(r.data).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 - Berhasil",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"playlist_id\": \"{{playlist_id}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/v1/Show_Playlist",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "Show_Playlist"
+                  ]
+                },
+                "description": "**Isi (daftar konten) dalam satu playlist.**\n\nBody: `playlist_id` = `id` dari Show Playlists.\n\nSetiap item adalah konten dengan struktur yang sama seperti favorit (lihat tabel field di deskripsi folder)."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"success\": true,\n  \"data\": [\n    {\n      \"id_lonceng\": 5012,\n      \"id_stikernews\": 112,\n      \"id_channel\": 7,\n      \"title\": \"Mengapa Pelangi Muncul Setelah Hujan?\",\n      \"isi\": \"Pelangi muncul ketika sinar matahari melewati tetesan air di udara dan terurai menjadi warna-warni.\",\n      \"image_url\": \"https://cdn.contoh.id/img/pelangi.jpg\",\n      \"audio_url\": \"https://cdn.contoh.id/audio/pelangi.mp3\",\n      \"podcast_url\": \"https://cdn.contoh.id/audio/pelangi-podcast.mp3\",\n      \"jenis\": 2,\n      \"channel_name\": \"Student: SD\",\n      \"created_at\": \"2026-05-21 07:00:00\"\n    },\n    {\n      \"id_lonceng\": 5008,\n      \"id_stikernews\": 108,\n      \"id_channel\": 7,\n      \"title\": \"Hemat Air Mulai dari Rumah\",\n      \"isi\": \"Air bersih semakin berharga. Mari belajar menghemat air dengan cara sederhana.\",\n      \"image_url\": \"https://cdn.contoh.id/img/hemat-air.jpg\",\n      \"audio_url\": \"https://cdn.contoh.id/audio/hemat-air.mp3\",\n      \"podcast_url\": null,\n      \"jenis\": 2,\n      \"channel_name\": \"Student: SD\",\n      \"created_at\": \"2026-05-20 07:00:00\"\n    }\n  ]\n}"
+            },
+            {
+              "name": "200 - Playlist kosong",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"playlist_id\": \"{{playlist_id}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/v1/Show_Playlist",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "Show_Playlist"
+                  ]
+                },
+                "description": "**Isi (daftar konten) dalam satu playlist.**\n\nBody: `playlist_id` = `id` dari Show Playlists.\n\nSetiap item adalah konten dengan struktur yang sama seperti favorit (lihat tabel field di deskripsi folder)."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"success\": true,\n  \"data\": []\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Favorit Guru",
+      "description": "Dipakai di tab **Favorit** pada menu Favorit & Playlist.\n\n### Field setiap konten (favorit dan detail playlist)\n| Field | Tipe | Keterangan |\n|---|---|---|\n| `id_lonceng` | number | ID item, dipakai sebagai kursor paginasi di API konten |\n| `id_stikernews` | number | ID konten |\n| `id_channel` | number | ID channel/kategori |\n| `title` | string | Judul |\n| `isi` | string | Ringkasan/isi teks |\n| `image_url` | string | Gambar sampul |\n| `audio_url` | string | Audio utama |\n| `podcast_url` | string / null | Audio versi podcast (jika ada) |\n| `jenis` | number | Jenis konten (2 = audio) |\n| `channel_name` | string | Nama channel, mis. \"Student: SD\" |\n| `created_at` | string | Waktu dibuat |\n\n*Frontend menghitung durasi sendiri dari `audio_url`/`podcast_url`; API tidak mengirim durasi.*",
+      "item": [
+        {
+          "name": "3.1 Daftar Favorit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"{{teacher_user_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/Show_Favorite_List",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "Show_Favorite_List"
+              ]
+            },
+            "description": "**Daftar konten favorit guru.**\n\nBody: `user_id` = `data.user_id` dari Scan Uniq ID.\n\nResponse berupa daftar konten (lihat tabel field di deskripsi folder)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('data berupa array', () => pm.expect(r.data).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 - Berhasil",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"user_id\": \"{{teacher_user_id}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/v1/Show_Favorite_List",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "Show_Favorite_List"
+                  ]
+                },
+                "description": "**Daftar konten favorit guru.**\n\nBody: `user_id` = `data.user_id` dari Scan Uniq ID.\n\nResponse berupa daftar konten (lihat tabel field di deskripsi folder)."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"success\": true,\n  \"data\": [\n    {\n      \"id_lonceng\": 5012,\n      \"id_stikernews\": 112,\n      \"id_channel\": 7,\n      \"title\": \"Mengapa Pelangi Muncul Setelah Hujan?\",\n      \"isi\": \"Pelangi muncul ketika sinar matahari melewati tetesan air di udara dan terurai menjadi warna-warni.\",\n      \"image_url\": \"https://cdn.contoh.id/img/pelangi.jpg\",\n      \"audio_url\": \"https://cdn.contoh.id/audio/pelangi.mp3\",\n      \"podcast_url\": \"https://cdn.contoh.id/audio/pelangi-podcast.mp3\",\n      \"jenis\": 2,\n      \"channel_name\": \"Student: SD\",\n      \"created_at\": \"2026-05-21 07:00:00\"\n    },\n    {\n      \"id_lonceng\": 5008,\n      \"id_stikernews\": 108,\n      \"id_channel\": 7,\n      \"title\": \"Hemat Air Mulai dari Rumah\",\n      \"isi\": \"Air bersih semakin berharga. Mari belajar menghemat air dengan cara sederhana.\",\n      \"image_url\": \"https://cdn.contoh.id/img/hemat-air.jpg\",\n      \"audio_url\": \"https://cdn.contoh.id/audio/hemat-air.mp3\",\n      \"podcast_url\": null,\n      \"jenis\": 2,\n      \"channel_name\": \"Student: SD\",\n      \"created_at\": \"2026-05-20 07:00:00\"\n    },\n    {\n      \"id_lonceng\": 4999,\n      \"id_stikernews\": 99,\n      \"id_channel\": 8,\n      \"title\": \"Bijak di Dunia Digital\",\n      \"isi\": \"Teknologi membuat hidup lebih mudah, tapi kita harus bijak menggunakannya.\",\n      \"image_url\": \"https://cdn.contoh.id/img/digital.jpg\",\n      \"audio_url\": \"https://cdn.contoh.id/audio/digital.mp3\",\n      \"podcast_url\": \"https://cdn.contoh.id/audio/digital-podcast.mp3\",\n      \"jenis\": 2,\n      \"channel_name\": \"Student: SMP\",\n      \"created_at\": \"2026-05-19 07:00:00\"\n    }\n  ]\n}"
+            },
+            {
+              "name": "200 - Belum ada favorit",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"user_id\": \"{{teacher_user_id}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{base_url}}/v1/Show_Favorite_List",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "v1",
+                    "Show_Favorite_List"
+                  ]
+                },
+                "description": "**Daftar konten favorit guru.**\n\nBody: `user_id` = `data.user_id` dari Scan Uniq ID.\n\nResponse berupa daftar konten (lihat tabel field di deskripsi folder)."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"success\": true,\n  \"data\": []\n}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

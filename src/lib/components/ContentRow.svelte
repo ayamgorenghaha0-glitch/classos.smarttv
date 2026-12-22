@@ -11,6 +11,8 @@
     subFocused?: boolean;
     /** Beranda saja: batasi ke N kartu (6). Tanpa prop ini = full vertical grid (semua item). */
     maxItems?: number;
+    /** Baris "Tersimpan di Playlist Saya": kartu 16:9 tanpa badge simpan. */
+    savedRow?: boolean;
     isSaved: (id: string) => boolean;
     onSelectCard: (item: MediaItem, rowItems: MediaItem[]) => void;
     onTogglePlaylist: (item: MediaItem) => void;
@@ -23,6 +25,7 @@
     focusedCol,
     subFocused = false,
     maxItems,
+    savedRow = false,
     isSaved,
     onSelectCard,
     onTogglePlaylist,
@@ -32,6 +35,7 @@
   // Beranda (maxItems=6): maks 6 kartu 1 baris. Halaman penuh: seluruh item, grid vertikal multi-baris.
   const visibleItems = $derived(maxItems !== undefined ? row.items.slice(0, maxItems) : row.items);
   const fullGrid = $derived(maxItems === undefined);
+  const quietBadge = $derived(fullGrid && !savedRow);
 
   // Scroll vertikal ditangani transform rows-track di App.svelte (scrollIntoView
   // native di sini akan bentrok dengan transform → lompatan ganda).
@@ -56,6 +60,10 @@
         subFocused={subFocused && focusedCol === colIdx}
         isLeftEdge={colIdx === 0}
         saved={isSaved(item.id)}
+        savedCard={savedRow}
+        homeCard={maxItems !== undefined}
+        quietBadge={quietBadge}
+        wideThumb={maxItems !== undefined && row.id === 'home-continue'}
         onSelect={() => onSelectCard(item, visibleItems)}
         onTogglePlaylist={onTogglePlaylist}
         onFocusMouse={() => onFocusCard(rowIdx, colIdx)}

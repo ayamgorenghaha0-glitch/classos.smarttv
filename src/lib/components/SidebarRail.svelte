@@ -16,6 +16,9 @@
     onSearchFocus?: () => void;
     onClearSearch?: () => void;
     profileName: string;
+    guestMode?: boolean;
+    footFocused?: boolean;
+    onOpenLogin?: () => void;
     /** Track aktif; slot bawah hanya dirender bila non-null (Spotify TV pattern). */
     currentTrack?: TrackSource | null;
     /** Posisi putar live (detik) dari player global. */
@@ -41,6 +44,9 @@
     onSearchFocus,
     onClearSearch,
     profileName,
+    guestMode = false,
+    footFocused = false,
+    onOpenLogin,
     currentTrack = null,
     currentTime = 0,
     duration = 0,
@@ -219,13 +225,29 @@
   {/if}
 
   {#if !currentTrack}
-    <div class="rail-foot">
-      <div class="avatar">{profileName.slice(0, 1).toUpperCase()}</div>
-      <div class="foot-text" class:visible={expanded}>
-        <strong>{profileName}</strong>
-        <span>Hisense VIDAA</span>
+    {#if guestMode}
+      <button
+        type="button"
+        class="rail-foot guest"
+        class:focused={footFocused}
+        onclick={() => onOpenLogin?.()}
+        aria-label="Mode Tamu — tekan untuk masuk"
+      >
+        <span class="avatar"><Icon name="users" size={18} strokeWidth={1.9} /></span>
+        <span class="foot-text" class:visible={expanded}>
+          <strong>Mode Tamu</strong>
+          <span>Tekan untuk masuk</span>
+        </span>
+      </button>
+    {:else}
+      <div class="rail-foot">
+        <div class="avatar">{profileName.slice(0, 1).toUpperCase()}</div>
+        <div class="foot-text" class:visible={expanded}>
+          <strong>{profileName}</strong>
+          <span>Hisense VIDAA</span>
+        </div>
       </div>
-    </div>
+    {/if}
   {/if}
 </aside>
 
@@ -704,6 +726,25 @@
     padding-left: 20px;
     height: 40px;
     flex-shrink: 0;
+  }
+
+  .rail-foot.guest {
+    width: 100%;
+    min-height: 44px;
+    padding: 4px 8px 4px 20px;
+    border-radius: 14px;
+    transition: background-color 140ms ease-out, box-shadow 140ms ease-out;
+  }
+
+  .rail-foot.guest.focused {
+    background: rgba(124, 58, 237, 0.28);
+    box-shadow: 0 0 0 3px var(--focus), 0 0 18px rgba(168, 85, 247, 0.55);
+  }
+
+  .rail-foot.guest .avatar {
+    color: var(--violet-light);
+    background: rgba(124, 58, 237, 0.22);
+    border: 1.5px solid rgba(168, 85, 247, 0.45);
   }
 
   .avatar {
