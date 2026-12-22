@@ -49,3 +49,7 @@
 
 - [DONE] **T21 · Support `gambar_url` Typing & Cover Fallback** | `W7c` | `Utama` | `M` | `Req: R-21, NF-01` | `after: T20`
 - [DONE] **T22 · Widen Split Spacing & Unstick Library Focus Bar** | `W7c` | `Utama` | `S` | `Req: R-22, NF-01` | `after: T21`
+
+## Wave 7e: Lock .tl-split & .tl-left CSS Proportions
+
+- [DONE] **T24 · Lock `.tl-split`, `.tl-left` & `.tl-right-list` Styles** | `W7e` | `Utama` | `S` | `Req: R-24, NF-01` | `after: T23`

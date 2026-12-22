@@ -628,26 +628,26 @@
     background: rgba(124, 58, 237, 0.38);
   }
 
-  /* Split editorial layout: kolom kiri tetap ~320px, kanan fleksibel min-w-0. */
+  /* Split editorial layout: kolom kiri terkunci 300–360px, kanan fleksibel
+     min-w-0 dengan daftar dibatasi max-width 980px. */
   .tl-split {
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: 320px minmax(0, 1fr);
-    gap: 56px;
-    padding: 8px 0 8px;
-    align-items: stretch;
+    grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+    gap: 48px;
+    align-items: start;
+    padding: 24px 0 0;
   }
   .tl-left {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 22px;
+    gap: 18px;
     width: 100%;
-    max-width: 340px;
     min-width: 0;
     min-height: 0;
-    height: 100%;
+    max-height: 100%;
     overflow-y: auto;
     overflow-x: hidden;
     scrollbar-width: none;
@@ -659,10 +659,9 @@
   .tl-cover {
     position: relative;
     width: 100%;
-    max-width: 280px;
+    max-width: 300px;
     aspect-ratio: 1 / 1;
-    max-height: 280px;
-    border-radius: 16px;
+    border-radius: 20px;
     display: grid;
     place-items: center;
     color: #ffffff;
@@ -671,8 +670,7 @@
     box-shadow:
       0 24px 60px rgba(3, 6, 20, 0.55),
       0 4px 16px rgba(124, 58, 237, 0.25);
-    flex-shrink: 1;
-    margin-top: auto;
+    flex-shrink: 0;
   }
   .tl-cover img {
     position: absolute;
@@ -765,17 +763,16 @@
   .tl-teacher-badge {
     display: inline-flex;
     align-items: center;
-    gap: 12px;
-    padding: 8px 16px 8px 10px;
+    gap: 10px;
+    padding: 6px 14px 6px 8px;
     border-radius: 999px;
     background: rgba(18, 25, 61, 0.85);
     border: 1px solid rgba(167, 139, 250, 0.3);
-    margin-bottom: auto;
   }
   .tl-teacher-badge img,
   .tl-tb-icon {
-    width: 38px;
-    height: 38px;
+    width: 32px;
+    height: 32px;
     border-radius: 50%;
     object-fit: cover;
     display: grid;
@@ -788,17 +785,22 @@
     flex-direction: column;
   }
   .tl-tb-copy strong {
-    font-size: 0.95rem;
+    font-size: 0.9rem;
     color: #f8fafc;
   }
   .tl-tb-copy span {
-    font-size: 0.78rem;
+    font-size: 0.75rem;
     color: #b9c2e6;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 220px;
   }
 
   .tl-right-list {
     min-width: 0;
     min-height: 0;
+    max-width: 980px;
     height: 100%;
     max-height: 100%;
     display: flex;
@@ -830,7 +832,7 @@
     overflow-y: auto;
     overflow-x: hidden;
     padding: 4px 10px 20px 2px;
-    scroll-padding-top: 16px;
+    scroll-padding-top: 24px;
     scrollbar-width: thin;
   }
   .tl-queue {
