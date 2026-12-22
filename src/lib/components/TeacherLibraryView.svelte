@@ -52,9 +52,16 @@
   const coverTitle = $derived(
     isFavorite ? 'Favorit' : selectedPlaylist?.name || 'Playlist Saya'
   );
-  const coverImage = $derived(
-    selectedPlaylist?.thumbnailUrl || items.find((i) => i.image_url)?.image_url || ''
-  );
+  /** Cover konten guru: API bisa mengirim `gambar_url` atau `image_url`. */
+  function coverOf(item: TeacherContentItem): string {
+    return item.gambar_url || item.image_url;
+  }
+
+  const coverImage = $derived.by(() => {
+    if (selectedPlaylist?.thumbnailUrl) return selectedPlaylist.thumbnailUrl;
+    const withCover = items.find((i) => coverOf(i));
+    return withCover ? coverOf(withCover) : '';
+  });
   const teacherLabel = $derived(
     session?.teacherName || (session?.teacherUserId ? `Guru ${session.teacherUserId}` : '')
   );
@@ -184,8 +191,8 @@
       src: raw.audio_url || raw.podcast_url || undefined,
       audioUrl: raw.audio_url || undefined,
       podcastUrl: raw.podcast_url || undefined,
-      thumbnail: raw.image_url || undefined,
-      imageUrl: raw.image_url || undefined,
+      thumbnail: coverOf(raw) || undefined,
+      imageUrl: coverOf(raw) || undefined,
       channelId: raw.id_channel != null ? String(raw.id_channel) : undefined,
       createdAt: raw.created_at
     };
@@ -309,8 +316,10 @@
       }
     } else {
       if (e.key === 'ArrowUp') {
-        if (itemIndex === 0) zone = 'actions';
-        else itemIndex -= 1;
+        if (itemIndex === 0) {
+          zone = 'actions';
+          heroCol = 0;
+        } else itemIndex -= 1;
       } else if (e.key === 'ArrowDown') {
         if (items.length) itemIndex = Math.min(items.length - 1, itemIndex + 1);
       } else if (e.key === 'ArrowLeft') {
@@ -336,7 +345,10 @@
 
   // Daftar kosong saat fokus ada di trek → jangan biarkan fokus tak terlihat.
   $effect(() => {
-    if (zone === 'items' && items.length === 0) zone = 'actions';
+    if (zone === 'items' && items.length === 0) {
+      zone = 'actions';
+      heroCol = 0;
+    }
   });
 
   // Reload when session identity / teacher changes or menu becomes active again.
@@ -556,8 +568,8 @@
                 >
                   <span class="tl-idx">{String(i + 1).padStart(2, '0')}</span>
                   <span class="tl-thumb">
-                    {#if item.image_url}
-                      <img src={item.image_url} alt="" loading="lazy" />
+                    {#if coverOf(item)}
+                      <img src={coverOf(item)} alt="" loading="lazy" />
                     {:else}
                       <Icon
                         name={String(item.jenis) === '1' ? 'music' : 'playlist'}
@@ -622,7 +634,7 @@
     min-height: 0;
     display: grid;
     grid-template-columns: 320px minmax(0, 1fr);
-    gap: 40px;
+    gap: 56px;
     padding: 8px 0 8px;
     align-items: stretch;
   }
@@ -630,7 +642,7 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 16px;
+    gap: 22px;
     width: 100%;
     max-width: 340px;
     min-width: 0;
@@ -660,6 +672,7 @@
       0 24px 60px rgba(3, 6, 20, 0.55),
       0 4px 16px rgba(124, 58, 237, 0.25);
     flex-shrink: 1;
+    margin-top: auto;
   }
   .tl-cover img {
     position: absolute;
@@ -757,6 +770,7 @@
     border-radius: 999px;
     background: rgba(18, 25, 61, 0.85);
     border: 1px solid rgba(167, 139, 250, 0.3);
+    margin-bottom: auto;
   }
   .tl-teacher-badge img,
   .tl-tb-icon {

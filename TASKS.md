@@ -40,3 +40,12 @@
 
 - [DONE] **T18 · Cinema Split Editorial Polish & Same-Line Play/Shuffle** | `W7` | `Utama` | `M` | `Req: R-18, NF-01` | `after: T17`
 - [DONE] **T19 · Fix D-Pad Focus Handoff & `derived_inert` Guards** | `W7` | `Utama` | `S` | `Req: R-19, NF-01` | `after: T18`
+
+## Wave 7b: Balance Vertical Rhythm Like Reference Photo 1
+
+- [DONE] **T20 · Center Left Library Column & Reduce Bottom Void** | `W7b` | `Utama` | `S` | `Req: R-20, NF-01` | `after: T19`
+
+## Wave 7c: Fix gambar_url TS Error, Cover Fallback & Split Spacing
+
+- [DONE] **T21 · Support `gambar_url` Typing & Cover Fallback** | `W7c` | `Utama` | `M` | `Req: R-21, NF-01` | `after: T20`
+- [DONE] **T22 · Widen Split Spacing & Unstick Library Focus Bar** | `W7c` | `Utama` | `S` | `Req: R-22, NF-01` | `after: T21`

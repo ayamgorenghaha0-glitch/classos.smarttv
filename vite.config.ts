@@ -16,10 +16,17 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      // PENTING: '/api-dashboard' harus di atas '/api'. Vite mencocokkan prefix
+      // dengan `url.startsWith(context)` sesuai urutan key — bila '/api' lebih dulu,
+      // '/api-dashboard/v1/login' diteruskan mentah ke upstream (404 Not found).
       '/api-dashboard': {
         target: 'https://classos.isn-speed.com',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api-dashboard/, '/api')
+      },
+      '/api': {
+        target: 'https://classos.isn-speed.com',
+        changeOrigin: true
       },
       '/api-monitoring': {
         target: 'https://classos-monitoring.isn-speed.com',

@@ -15,7 +15,7 @@ import type {
  */
 
 export const BASE_DASHBOARD: string = import.meta.env.DEV
-  ? '/api-dashboard'
+  ? '/api'
   : 'https://classos.isn-speed.com/api';
 
 const BASE_URL = BASE_DASHBOARD.replace(/\/+$/, '');
@@ -64,7 +64,9 @@ export type LoncengResult = StikerNewsBundle & { data: MediaItem[]; edukasiSongs
 // ---------------------------------------------------------------------------
 
 let tokens: AuthTokens | null = null;
+let tokensSiteToken = '';
 let loginInFlight: Promise<AuthTokens> | null = null;
+let loginInFlightToken = '';
 let refreshInFlight: Promise<AuthTokens> | null = null;
 
 function asRecord(value: unknown): Record<string, any> | null {
@@ -141,20 +143,27 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
-/** Login memakai site token dari environment. Hasil token disimpan di memori. */
-export async function loginWithSiteToken(): Promise<AuthTokens> {
-  if (tokens) return tokens;
-  if (!SITE_TOKEN) {
+/** Login memakai site token (parameter atau VITE_SITE_TOKEN). Hasil token disimpan di memori. */
+export async function loginWithSiteToken(siteToken?: string): Promise<AuthTokens> {
+  const clean = (siteToken ?? SITE_TOKEN).trim();
+  if (!clean) {
     throw new ClassosApiError('VITE_SITE_TOKEN kosong — login ClassOS API dilewati.');
   }
-  if (loginInFlight) return loginInFlight;
+  if (tokens && tokensSiteToken === clean) return tokens;
+  if (loginInFlight && loginInFlightToken === clean) return loginInFlight;
 
+  loginInFlightToken = clean;
   loginInFlight = (async () => {
-    const response = await postJson('/v1/login', { token: SITE_TOKEN });
+    const response = await postJson('/v1/login', { token: clean });
     const payload = await readJson(response);
 
     if (!response.ok) {
-      throw new ClassosApiError(`Login ClassOS gagal (HTTP ${response.status}).`, response.status);
+      const serverMsg = asRecord(payload)?.message ?? asRecord(payload)?.error;
+      const detail = typeof serverMsg === 'string' && serverMsg.trim() ? `: ${serverMsg.trim()}` : '';
+      throw new ClassosApiError(
+        `Login ClassOS gagal (HTTP ${response.status})${detail}`,
+        response.status
+      );
     }
 
     const next = extractTokens(payload);
@@ -163,6 +172,7 @@ export async function loginWithSiteToken(): Promise<AuthTokens> {
     }
 
     tokens = next;
+    tokensSiteToken = clean;
     return next;
   })();
 
@@ -170,6 +180,7 @@ export async function loginWithSiteToken(): Promise<AuthTokens> {
     return await loginInFlight;
   } finally {
     loginInFlight = null;
+    loginInFlightToken = '';
   }
 }
 
@@ -628,12 +639,17 @@ export async function fetchStikerNewsBundle(
     'posts',
     'data'
   ]);
-  // EKSKLUSIF res.edukasiSongs — cari juga bila bersarang di data.data.
+  // EKSKLUSIF res.edukasiSongs — API produksi mengirim `data` sebagai array artikel
+  // dan `edukasiSongs` di root respons; cari juga di nested data bila tersedia.
   const songKeys = ['edukasiSongs', 'edukasi_songs', 'edukasiSong', 'songs', 'lagu', 'laguEdukasi'];
   let songsRaw = pickArray(data, songKeys);
   if (songsRaw.length === 0 && firstRecord) {
-    const nested = asRecord(firstRecord.data) ?? asRecord((first as any)?.data);
+    const nested = asRecord(firstRecord.data) ?? asRecord(asRecord(first)?.data);
     if (nested) songsRaw = pickArray(nested, songKeys);
+  }
+  if (songsRaw.length === 0) {
+    const rootRecord = asRecord(payload);
+    if (rootRecord) songsRaw = pickArray(rootRecord, songKeys);
   }
   // Guard kebocoran: array lagu tidak boleh merupakan array artikel yang sama.
   if (songsRaw.length > 0 && songsRaw === (newsRaw as unknown)) songsRaw = [];
@@ -673,12 +689,11 @@ export async function fetchStikerNewsBundle(
 // ---------------------------------------------------------------------------
 export const StikerNewsApiError = ClassosApiError;
 
-/** Login resmi: `login(token)` → simpan access token di memori. */
+/** Login resmi: `login(token)` → tukar site token via /v1/login dan simpan access token di memori. */
 export async function login(token: string): Promise<AuthTokens> {
   const trimmed = (token ?? '').trim();
-  if (!trimmed) throw new ClassosApiError('VITE_SITE_TOKEN kosong — login StikerNews dilewati.');
-  // Reuse manager internal (SITE_TOKEN berasal dari env yang sama).
-  return loginWithSiteToken();
+  if (!trimmed) throw new ClassosApiError('Token sekolah kosong — login StikerNews dilewati.');
+  return loginWithSiteToken(trimmed);
 }
 
 /** Ambil channel, hanya `category === 2`. */

@@ -1,4 +1,5 @@
 import { MENU_CATALOG } from '../data/mockContent';
+import { loadTeacherSession } from '../services/teacherLibrary';
 import {
   fetchChannels,
   fetchLoncengWithLink,
@@ -86,6 +87,17 @@ function purgedHistory(): MediaItem[] {
 
 let loadPromise: Promise<void> | null = null;
 
+/** Site token dari parameter/env, fallback ke sesi guru yang sudah tersimpan. */
+function resolveSiteToken(override?: string): string {
+  const preferred = (override ?? '').trim() || (import.meta.env.VITE_SITE_TOKEN ?? '').trim();
+  if (preferred) return preferred;
+  try {
+    return (loadTeacherSession()?.siteToken ?? '').trim();
+  } catch {
+    return '';
+  }
+}
+
 function uniqueById(items: MediaItem[]): MediaItem[] {
   const seen = new Set<string>();
   return items.filter((item) => {
@@ -146,8 +158,9 @@ async function fetchBatch(channelId: string, channelName: string, reset: boolean
   if (songsSource.length > 0) {
     const mappedSongs = songsSource.map((entry, idx) => {
       const s = entry as Record<string, unknown>;
+      const rawSongId = String(s.id ?? s.id_lonceng ?? '');
       const base = bundle.songs.find(
-        (b) => b.id.replace(/^(sn-|song-)/, '') === String(s.id ?? '')
+        (b) => b.id.replace(/^(sn-|song-)/, '') === rawSongId
       ) ?? bundle.songs[idx];
       const audioUrl = String(s.url_audio ?? s.audioUrl ?? base?.audioUrl ?? base?.src ?? '');
       const level = /SMA/i.test(audioUrl)
@@ -165,8 +178,8 @@ async function fetchBatch(channelId: string, channelName: string, reset: boolean
         title: judul,
         description: isi,
         synopsis: isi || base?.synopsis || '',
-        thumbnail: (typeof s.img_url === 'string' ? s.img_url : (s.thumbnail as string | undefined)) ?? base?.thumbnail,
-        imageUrl: (typeof s.img_url === 'string' ? s.img_url : undefined) ?? base?.imageUrl ?? base?.thumbnail,
+        thumbnail: (typeof s.img_url === 'string' ? s.img_url : (typeof s.gambar_url === 'string' ? s.gambar_url : (s.thumbnail as string | undefined))) ?? base?.thumbnail,
+        imageUrl: (typeof s.img_url === 'string' ? s.img_url : (typeof s.gambar_url === 'string' ? s.gambar_url : undefined)) ?? base?.imageUrl ?? base?.thumbnail,
         audioUrl,
         src: audioUrl || base?.src,
         level,
@@ -175,7 +188,13 @@ async function fetchBatch(channelId: string, channelName: string, reset: boolean
         duration: base?.duration ?? '',
         durationSec: base?.durationSec ?? 0,
         kind: base?.kind ?? 'song',
-        theme: base?.theme ?? { icon: 'audio', gradient: 'linear-gradient(135deg,#7c3aed,#2563eb)' }
+        theme: base?.theme ?? {
+          icon: 'music',
+          gradient: 'linear-gradient(135deg,#7c3aed,#2563eb)',
+          accent: '#c084fc',
+          secondary: '#f472b6',
+          pattern: 'notes'
+        }
       } as unknown as MediaItem;
     });
     // Timpa penuh (bukan append) agar lagu dummy tak pernah menimpa data asli.
@@ -233,7 +252,7 @@ async function fetchBatch(channelId: string, channelName: string, reset: boolean
 /** Ambil 20 item berikutnya via `lastid`. No-op bila token kosong / sudah habis / sedang memuat. */
 export async function loadMoreStikernews(): Promise<void> {
   if (newsPager.loadingMore || !newsPager.hasMore || !newsPager.activeChannelId) return;
-  if (!(import.meta.env.VITE_SITE_TOKEN ?? '').trim()) return;
+  if (!resolveSiteToken()) return;
   const channel = newsPager.channels.find((c) => c.id === newsPager.activeChannelId);
   if (!channel) return;
   newsPager.loadingMore = true;
@@ -248,7 +267,8 @@ export async function loadMoreStikernews(): Promise<void> {
 
 /** Ganti channel aktif (reset pagination) lalu muat batch pertama channel tsb. */
 export async function selectChannel(channelId: string): Promise<void> {
-  if (!(import.meta.env.VITE_SITE_TOKEN ?? '').trim()) return;
+  const token = resolveSiteToken();
+  if (!token) return;
   const channel = newsPager.channels.find((c) => c.id === channelId);
   if (!channel) return;
   newsPager.activeChannelId = channelId;
@@ -256,7 +276,7 @@ export async function selectChannel(channelId: string): Promise<void> {
   newsPager.hasMore = true;
   contentStatus.loading = true;
   try {
-    await login((import.meta.env.VITE_SITE_TOKEN ?? '').trim());
+    await login(token);
     await fetchBatch(channel.id, channel.name, true);
     contentStatus.source = 'api';
     contentStatus.error = null;
@@ -272,9 +292,9 @@ export async function selectChannel(channelId: string): Promise<void> {
  * Muat konten dari API ClassOS. Aman dipanggil kapan saja:
  * token kosong / offline / CORS / 4xx / 5xx → dummy lokal tetap dipakai.
  */
-export async function initContentFromApi(): Promise<void> {
+export async function initContentFromApi(siteToken?: string): Promise<void> {
   if (loadPromise) return loadPromise;
-  const token = (import.meta.env.VITE_SITE_TOKEN ?? '').trim();
+  const token = resolveSiteToken(siteToken);
   if (!token) {
     console.info('[ClassOS] VITE_SITE_TOKEN belum diisi — memakai data dummy lokal.');
     return;

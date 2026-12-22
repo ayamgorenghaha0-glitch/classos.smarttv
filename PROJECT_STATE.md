@@ -1,9 +1,9 @@
 # PROJECT_STATE — ClassOS Family TV
 
-LAST WAVE: W7 (PASS)
+LAST WAVE: W7c (PASS)
 
 ## ACTIVE QUEUE (Next 3 Tasks)
-- None unblocked — T18/T19 completed and verified; awaiting next wave payload.
+- None unblocked — T21/T22 completed and verified; awaiting next wave payload.
 
 ## Current Wave
 W1 (QR+Token Login & Read-Only Playlist/Favorite API Integration) — PASS
