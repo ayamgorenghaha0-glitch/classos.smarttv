@@ -1,7 +1,17 @@
 # PROJECT_STATE — ClassOS Family TV
 
+LAST WAVE: W6c (PASS)
+
+## ACTIVE QUEUE (Next 3 Tasks)
+- None unblocked — T12 completed and verified; awaiting next wave payload.
+
 ## Current Wave
-W-AUTH-LAZY-01 (Guest-First + Lazy QR Login) — DONE
+W1 (QR+Token Login & Read-Only Playlist/Favorite API Integration) — PASS
+- T01: Added typed two-step auth + read-only library client `src/lib/services/teacherLibrary.ts` (`POST /v1/login` site token -> persisted `accessToken`/`refreshToken`; `POST /v1/scan-uniq-id` Bearer -> `teacher_user_id = data.user_id`; handles HTTP 401 with single refresh retry + re-auth prompt and HTTP 200 `success: false` errors). Replaced login modal content with `TeacherLoginModal.svelte` (school token step + QR/manual `uniq_id` step, D-Pad modal focus trap, keyboard input support).
+- T02: Added `TeacherLibraryView.svelte` on the Playlist menu with `>` header switcher (Playlist Guru ↔ Favorit Guru), playlist selector chips (`Show_Playlists` + `Show_Playlist`), favorite list (`Show_Favorite_List`), client-side HTMLAudio metadata duration cache (persisted in localStorage), manual Sync/Refresh button, empty `data: []` states, and playback through the existing global audio engine. Strictly read-only (NF-01): no add/remove favorite or playlist mutations.
+- Verify: `npm run check && npm run build` — PASS (0 errors; only 2 pre-existing warnings in `PlayerOverlay.svelte`).
+
+## Previous wave: W-AUTH-LAZY-01 (Guest-First + Lazy QR Login) — DONE
 
 ## Last Commit
 3fbbf8b (source changes from 5ac4dc7)

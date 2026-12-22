@@ -1,0 +1,1058 @@
+<script lang="ts">
+  import { onDestroy, untrack } from 'svelte';
+  import Icon from './Icon.svelte';
+  import type { MediaItem } from '../types';
+  import {
+    fetchTeacherFavorites,
+    fetchTeacherPlaylistDetail,
+    fetchTeacherPlaylists,
+    formatAudioDuration,
+    getCachedDuration,
+    isAuthError,
+    probeAudioDuration,
+    type TeacherContentItem,
+    type TeacherPlaylist,
+    type TeacherSession
+  } from '../services/teacherLibrary';
+
+  interface Props {
+    session: TeacherSession | null;
+    active: boolean;
+    onOpenLogin: () => void;
+    onBrowseCatalog?: () => void;
+    onSessionChange: (session: TeacherSession) => void;
+    onPlay: (items: MediaItem[], startIndex: number) => void;
+  }
+
+  let { session, active, onOpenLogin, onBrowseCatalog, onSessionChange, onPlay }: Props = $props();
+
+  type ZoneName = 'playlists' | 'actions' | 'items';
+
+  let playlists = $state<TeacherPlaylist[]>([]);
+  let playlistIndex = $state(0); // 0..playlists.length-1 = playlist; playlists.length = Favorit
+  let favoriteCount = $state<number | null>(null);
+  let items = $state<TeacherContentItem[]>([]);
+  let itemIndex = $state(0);
+  let zone = $state<ZoneName>('playlists');
+  let heroCol = $state(0);
+  let guestCol = $state(0);
+  let loading = $state(false);
+  let errorMsg = $state('');
+  let authRequired = $state(false);
+  let lastSyncLabel = $state('');
+  let durations = $state<Record<string, number>>({});
+  let requestSeq = 0;
+  let listEl = $state<HTMLElement | null>(null);
+
+  const hasTeacher = $derived(Boolean(session?.accessToken && session?.teacherUserId));
+  const isFavorite = $derived(playlistIndex >= playlists.length);
+  const collectionTotal = $derived(playlists.length + 1);
+  const selectedPlaylist = $derived(isFavorite ? null : (playlists[playlistIndex] ?? null));
+  const coverTitle = $derived(
+    isFavorite ? 'Favorit' : selectedPlaylist?.name || 'Playlist Saya'
+  );
+  const coverImage = $derived(
+    selectedPlaylist?.thumbnailUrl || items.find((i) => i.image_url)?.image_url || ''
+  );
+  const teacherLabel = $derived(
+    session?.teacherName || (session?.teacherUserId ? `Guru ${session.teacherUserId}` : '')
+  );
+
+  function syncSession(next: TeacherSession): void {
+    if (next.accessToken !== session?.accessToken) onSessionChange(next);
+  }
+
+  function trackDurations(list: TeacherContentItem[]): void {
+    for (const item of list) {
+      const url = item.audio_url || item.podcast_url;
+      if (!url) continue;
+      const cached = getCachedDuration(url);
+      if (cached !== null) durations[url] = cached;
+      else {
+        void probeAudioDuration(url).then((sec) => {
+          if (sec !== null) durations[url] = sec;
+        });
+      }
+    }
+  }
+
+  function durationLabel(item: TeacherContentItem): string {
+    const url = item.audio_url || item.podcast_url;
+    return formatAudioDuration(url ? (durations[url] ?? getCachedDuration(url)) : null);
+  }
+
+  async function loadPlaylists(resetSelection = true): Promise<void> {
+    if (!session?.teacherUserId) return;
+    const seq = ++requestSeq;
+    loading = true;
+    errorMsg = '';
+    try {
+      const res = await fetchTeacherPlaylists(session);
+      if (seq !== requestSeq) return;
+      syncSession(res.session);
+      playlists = res.items;
+      if (resetSelection) playlistIndex = 0;
+      else if (playlistIndex > playlists.length) playlistIndex = playlists.length;
+      await loadCurrentItems(seq);
+    } catch (err) {
+      if (seq !== requestSeq) return;
+      handleError(err);
+    } finally {
+      if (seq === requestSeq) loading = false;
+    }
+  }
+
+  async function loadCurrentItems(existingSeq?: number): Promise<void> {
+    if (!session?.teacherUserId) return;
+    const seq = existingSeq ?? ++requestSeq;
+    loading = true;
+    errorMsg = '';
+    try {
+      let list: TeacherContentItem[] = [];
+      if (!isFavorite) {
+        const selected = playlists[playlistIndex];
+        if (selected) {
+          const res = await fetchTeacherPlaylistDetail(selected.id, session);
+          if (seq !== requestSeq) return;
+          syncSession(res.session);
+          list = res.items;
+        }
+      } else {
+        const res = await fetchTeacherFavorites(session);
+        if (seq !== requestSeq) return;
+        syncSession(res.session);
+        list = res.items;
+        favoriteCount = list.length;
+      }
+      items = list;
+      itemIndex = Math.min(itemIndex, Math.max(0, list.length - 1));
+      trackDurations(list);
+      lastSyncLabel = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    } catch (err) {
+      if (seq !== requestSeq) return;
+      handleError(err);
+    } finally {
+      if (seq === requestSeq) loading = false;
+    }
+  }
+
+  function handleError(err: unknown): void {
+    if (isAuthError(err)) {
+      authRequired = true;
+      errorMsg = 'Sesi login berakhir (401). Silakan masuk ulang untuk menyegarkan token.';
+    } else {
+      errorMsg = err instanceof Error ? err.message : 'Gagal memuat data dari ClassOS.';
+    }
+  }
+
+  function selectCollection(index: number): void {
+    const total = collectionTotal;
+    playlistIndex = ((index % total) + total) % total;
+    void loadCurrentItems();
+  }
+
+  function manualRefresh(): void {
+    if (!hasTeacher || loading) return;
+    authRequired = false;
+    if (isFavorite) void loadCurrentItems();
+    else void loadPlaylists(false);
+  }
+
+  function toMediaItem(raw: TeacherContentItem, index: number): MediaItem {
+    const sec = getCachedDuration(raw.audio_url || raw.podcast_url) ?? durations[raw.audio_url || raw.podcast_url] ?? 180;
+    const isSong = String(raw.jenis) === '1' || String(raw.jenis).toLowerCase() === 'song';
+    return {
+      id: `teacher-${raw.id_lonceng || index}`,
+      title: raw.title,
+      synopsis: raw.isi || raw.title,
+      category: raw.channel_name || (isSong ? 'Lagu Edukasi' : 'StikerNews Guru'),
+      duration: formatAudioDuration(sec).replace('--:--', '03:00'),
+      durationSec: sec,
+      kind: isSong ? 'song' : 'news',
+      theme: {
+        gradient: isSong
+          ? 'linear-gradient(135deg,#2e1065,#7c3aed,#c084fc)'
+          : 'linear-gradient(135deg,#102563,#1d4ed8,#0ea5e9)',
+        accent: '#a78bfa',
+        secondary: '#60a5fa',
+        pattern: isSong ? 'notes' : 'waves',
+        icon: isSong ? 'music' : 'book'
+      },
+      badge: isFavorite ? 'FAVORIT GURU' : 'PLAYLIST GURU',
+      meta: raw.channel_name || 'Konten Guru',
+      podcastText: raw.isi,
+      src: raw.audio_url || raw.podcast_url || undefined,
+      audioUrl: raw.audio_url || undefined,
+      podcastUrl: raw.podcast_url || undefined,
+      thumbnail: raw.image_url || undefined,
+      imageUrl: raw.image_url || undefined,
+      channelId: raw.id_channel != null ? String(raw.id_channel) : undefined,
+      createdAt: raw.created_at
+    };
+  }
+
+  function playItem(index: number): void {
+    if (!items[index]) return;
+    onPlay(items.map(toMediaItem), index);
+  }
+
+  function playAll(): void {
+    if (!items.length) return;
+    onPlay(items.map(toMediaItem), 0);
+  }
+
+  function playShuffle(): void {
+    if (!items.length) return;
+    const queue = items.map(toMediaItem);
+    for (let i = queue.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = queue[i];
+      queue[i] = queue[j];
+      queue[j] = tmp;
+    }
+    onPlay(queue, 0);
+  }
+
+  function activateGuestChoice(): void {
+    if (guestCol === 0) onOpenLogin();
+    else onBrowseCatalog?.();
+  }
+
+  function onWindowKeyDown(e: KeyboardEvent): void {
+    if (!active) return;
+    const target = e.target as HTMLElement | null;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+    if (e.keyCode === 461 || e.keyCode === 10009) return;
+
+    if (!hasTeacher || authRequired) {
+      const isBackKey = e.key === 'Escape' || e.key === 'Backspace' || e.keyCode === 27 || e.keyCode === 8;
+      if (isBackKey) return; // biarkan App menangani kembali ke Beranda
+      const guestKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter'];
+      if (!guestKeys.includes(e.key) && e.keyCode !== 13) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        guestCol = guestCol === 0 ? 1 : 0;
+      } else if (e.key === 'Enter' || e.keyCode === 13) {
+        activateGuestChoice();
+      }
+      return;
+    }
+
+    const isBack = e.key === 'Escape' || e.key === 'Backspace' || e.keyCode === 27 || e.keyCode === 8;
+    if (isBack) {
+      if (zone !== 'playlists') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        zone = 'playlists';
+        return;
+      }
+      // Let App handle back-to-home at top level.
+      return;
+    }
+
+    const keys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter'];
+    if (!keys.includes(e.key) && e.keyCode !== 13) return;
+
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.key === 'Enter' || e.keyCode === 13) {
+      if (zone === 'playlists') selectCollection(playlistIndex);
+      else if (zone === 'actions') {
+        if (heroCol === 0) playAll();
+        else playShuffle();
+      } else playItem(itemIndex);
+      return;
+    }
+
+    if (zone === 'playlists') {
+      if (e.key === 'ArrowLeft') selectCollection(playlistIndex - 1);
+      else if (e.key === 'ArrowRight') selectCollection(playlistIndex + 1);
+      else if (e.key === 'ArrowDown') {
+        zone = 'actions';
+        heroCol = 0;
+      }
+    } else if (zone === 'actions') {
+      if (e.key === 'ArrowLeft') heroCol = 0;
+      else if (e.key === 'ArrowRight') heroCol = 1;
+      else if (e.key === 'ArrowUp') zone = 'playlists';
+      else if (e.key === 'ArrowDown' && items.length) {
+        zone = 'items';
+        itemIndex = Math.min(itemIndex, items.length - 1);
+      }
+    } else {
+      if (e.key === 'ArrowUp') {
+        if (itemIndex === 0) zone = 'actions';
+        else itemIndex -= 1;
+      } else if (e.key === 'ArrowDown') {
+        if (items.length) itemIndex = Math.min(items.length - 1, itemIndex + 1);
+      } else if (e.key === 'ArrowLeft') {
+        zone = 'actions';
+      }
+    }
+  }
+
+  window.addEventListener('keydown', onWindowKeyDown, true);
+  onDestroy(() => window.removeEventListener('keydown', onWindowKeyDown, true));
+
+  $effect(() => {
+    if (!active) return;
+    if (zone === 'items') {
+      const idx = itemIndex;
+      void listEl;
+      document.querySelector(`[data-item-idx="${idx}"]`)?.scrollIntoView({ block: 'nearest' });
+    } else if (zone === 'playlists') {
+      document
+        .querySelector(`[data-chip-idx="${playlistIndex}"]`)
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  });
+
+  // Reload when session identity / teacher changes or menu becomes active again.
+  let loadSignature = $state('');
+  $effect(() => {
+    const sig = `${session?.accessToken ?? ''}|${session?.teacherUserId ?? ''}`;
+    if (sig !== loadSignature) {
+      loadSignature = sig;
+      if (session?.accessToken && session?.teacherUserId) {
+        untrack(() => {
+          authRequired = false;
+          void loadPlaylists(true);
+          void fetchTeacherFavorites(session)
+            .then((res) => {
+              favoriteCount = res.items.length;
+            })
+            .catch(() => undefined);
+        });
+      } else {
+        playlists = [];
+        items = [];
+        favoriteCount = null;
+      }
+    }
+  });
+</script>
+
+<div class="tl-lib">
+  <div class="tl-topbar">
+    <div class="tl-title-wrap">
+      <span class="tl-kicker">Pustaka Guru · Read-Only (NF-01)</span>
+      <h2>Playlist &amp; Favorit Guru</h2>
+    </div>
+
+  </div>
+
+  {#if !hasTeacher || authRequired}
+    <div class="tl-guest">
+      <div class="tl-guest-grid">
+        <div class="tl-guest-copy">
+          <span class="tl-guest-label">Playlist Saya</span>
+          <h3>Simpan Playlist Favoritmu</h3>
+          <p>
+            {authRequired
+              ? errorMsg || 'Sesi login berakhir. Masuk ulang untuk membuka playlist dan favorit gurumu.'
+              : 'Masuk untuk melihat playlist dan lagu edukasi favorit yang dikelola dari HP ClassOS Gurumu.'}
+          </p>
+          <div class="tl-guest-actions">
+            <button
+              type="button"
+              class="tl-guest-btn primary"
+              class:tl-focus={active && guestCol === 0}
+              onclick={onOpenLogin}
+              onmouseenter={() => (guestCol = 0)}
+            >
+              {authRequired ? 'Masuk Ulang' : 'Masuk Sekarang'}
+            </button>
+            <button
+              type="button"
+              class="tl-guest-btn secondary"
+              class:tl-focus={active && guestCol === 1}
+              onclick={() => onBrowseCatalog?.()}
+              onmouseenter={() => (guestCol = 1)}
+            >
+              Jelajahi Katalog
+            </button>
+          </div>
+        </div>
+        <div class="tl-guest-visual" aria-hidden="true">
+          <div class="tl-guest-stack">
+            <div class="tl-guest-card g1">
+              <Icon name="music" size={28} />
+              <div><strong>Fokus Pagi</strong><span>12 lagu edukasi</span></div>
+            </div>
+            <div class="tl-guest-card g2">
+              <Icon name="playlist" size={28} />
+              <div><strong>Playlist Saya</strong><span>Materi belajar pilihan guru</span></div>
+            </div>
+            <div class="tl-guest-card g3">
+              <Icon name="heart" size={28} />
+              <div><strong>Favorit Guru</strong><span>Konten kesukaan dari ClassOS</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  {:else}
+    <div class="tl-meta-row">
+      <span class="nf-note">
+        Hanya baca (NF-01) — tambah/hapus playlist &amp; favorit dikelola lewat aplikasi ClassOS di HP.
+      </span>
+      {#if lastSyncLabel}<span>Sinkron terakhir: {lastSyncLabel}</span>{/if}
+    </div>
+
+    <div class="tl-chips" aria-label="Pilih Playlist Guru atau Favorit">
+      {#each playlists as pl, i (pl.id)}
+        <button
+          type="button"
+          class="tl-chip"
+          class:selected={i === playlistIndex}
+          class:tl-focus={active && zone === 'playlists' && i === playlistIndex}
+          data-chip-idx={i}
+          onclick={() => selectCollection(i)}
+          onmouseenter={() => {
+            zone = 'playlists';
+            playlistIndex = i;
+          }}
+        >
+          <span>{pl.name}</span>
+          <small>{pl.contentCount} konten</small>
+        </button>
+      {/each}
+      <button
+        type="button"
+        class="tl-chip tl-chip-fav"
+        class:selected={isFavorite}
+        class:tl-focus={active && zone === 'playlists' && isFavorite}
+        data-chip-idx={playlists.length}
+        onclick={() => selectCollection(playlists.length)}
+        onmouseenter={() => {
+          zone = 'playlists';
+          playlistIndex = playlists.length;
+        }}
+      >
+        <span class="tl-chip-title"><Icon name="heart" size={16} />Favorit</span>
+        <small>{favoriteCount === null ? 'Favorit guru' : `${favoriteCount} konten`}</small>
+      </button>
+    </div>
+
+    {#if errorMsg && !authRequired}
+      <div class="tl-error" role="alert">
+        <span>{errorMsg}</span>
+        <button type="button" onclick={manualRefresh}>Coba Lagi</button>
+      </div>
+    {/if}
+
+    <div class="tl-split">
+      <!-- Kiri: cover editorial besar + Putar Semua / Shuffle -->
+      <section class="tl-left" aria-label={coverTitle}>
+        <div
+          class="tl-cover"
+          style:background={isFavorite
+            ? 'linear-gradient(140deg,#4c1d95,#db2777)'
+            : 'linear-gradient(140deg,#1e1b4b,#4f46e5)'}
+        >
+          {#if coverImage}
+            {#key coverImage}
+              <img
+                src={coverImage}
+                alt={coverTitle}
+                onerror={(e) => {
+                  (e.currentTarget as HTMLImageElement).style.display = 'none';
+                }}
+              />
+            {/key}
+          {:else}
+            <Icon name={isFavorite ? 'heart' : 'playlist'} size={104} strokeWidth={1.3} />
+          {/if}
+          <span class="tl-cover-tag">
+            {isFavorite ? 'FAVORIT GURU' : 'PLAYLIST SAYA'}
+          </span>
+        </div>
+
+        <div class="tl-cover-copy">
+          <h3>{coverTitle}</h3>
+          <p>
+            {items.length} konten{#if teacherLabel} · {teacherLabel}{/if}
+          </p>
+        </div>
+
+        <div class="tl-play-actions">
+          <button
+            type="button"
+            class="tl-play-btn primary"
+            class:tl-focus={active && zone === 'actions' && heroCol === 0}
+            disabled={!items.length}
+            onclick={playAll}
+            onmouseenter={() => {
+              zone = 'actions';
+              heroCol = 0;
+            }}
+          >
+            <Icon name="play" size={28} />
+            <span>Putar Semua</span>
+          </button>
+          <button
+            type="button"
+            class="tl-play-btn shuffle"
+            class:tl-focus={active && zone === 'actions' && heroCol === 1}
+            disabled={!items.length}
+            aria-label="Putar acak (shuffle)"
+            title="Putar acak (shuffle)"
+            onclick={playShuffle}
+            onmouseenter={() => {
+              zone = 'actions';
+              heroCol = 1;
+            }}
+          >
+            <Icon name="shuffle" size={28} />
+          </button>
+        </div>
+
+        <div class="tl-teacher-badge">
+          {#if session?.teacherPhoto}
+            <img src={session.teacherPhoto} alt="" />
+          {:else}
+            <span class="tl-tb-icon"><Icon name="users" size={20} /></span>
+          {/if}
+          <div class="tl-tb-copy">
+            <strong>{teacherLabel || 'Guru ClassOS'}</strong>
+            <span>{session?.schoolName || 'Akun Guru · Dikelola via APK HP'}</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Kanan: daftar konten bernomor 01, 02, 03 -->
+      <section class="tl-right-list" aria-label="Daftar konten">
+        <div class="tl-list-head">
+          <p class="tl-label">{isFavorite ? 'Semua Favorit' : 'Semua Konten Playlist'}</p>
+          <span class="tl-count">{items.length} item</span>
+        </div>
+
+        <div class="tl-list" bind:this={listEl}>
+          {#if loading && items.length === 0}
+            <div class="tl-skeleton">Memuat konten dari ClassOS...</div>
+          {:else if items.length === 0 && !errorMsg}
+            <div class="tl-empty">
+              <Icon name={isFavorite ? 'heart' : 'playlist'} size={54} strokeWidth={1.4} />
+              <h4>{isFavorite ? 'Favorit masih kosong' : 'Playlist ini masih kosong'}</h4>
+              <p>Tambahkan konten lewat aplikasi ClassOS di HP, lalu buka ulang menu ini.</p>
+            </div>
+          {:else}
+            <div class="tl-queue">
+              {#each items as item, i (`${isFavorite ? 'fav' : (selectedPlaylist?.id ?? 'pl')}-${item.id_lonceng}-${i}`)}
+                <button
+                  type="button"
+                  class="tl-row"
+                  class:tl-focus={active && zone === 'items' && i === itemIndex}
+                  data-item-idx={i}
+                  onclick={() => playItem(i)}
+                  onmouseenter={() => {
+                    zone = 'items';
+                    itemIndex = i;
+                  }}
+                >
+                  <span class="tl-idx">{String(i + 1).padStart(2, '0')}</span>
+                  <span class="tl-thumb">
+                    {#if item.image_url}
+                      <img src={item.image_url} alt="" loading="lazy" />
+                    {:else}
+                      <Icon
+                        name={String(item.jenis) === '1' ? 'music' : 'playlist'}
+                        size={28}
+                        strokeWidth={1.7}
+                      />
+                    {/if}
+                  </span>
+                  <span class="tl-body">
+                    <strong>{item.title}</strong>
+                    <span>{item.channel_name || 'ClassOS'}</span>
+                  </span>
+                  <span class="tl-dur">{durationLabel(item)}</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
+        </div>
+      </section>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .tl-lib {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    height: calc(100vh - 150px);
+    min-height: 480px;
+    padding: 6px 4px 20px;
+    overflow: hidden;
+  }
+  .tl-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  .tl-kicker {
+    font-size: 0.82rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #a78bfa;
+  }
+  h2 {
+    font-size: 1.85rem;
+    font-weight: 800;
+    color: var(--text);
+  }
+  .tl-meta-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    font-size: 0.85rem;
+    color: #b9c2e6;
+  }
+  .nf-note {
+    color: #c4b5fd;
+    font-weight: 600;
+  }
+  .tl-chips {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    padding: 4px 2px 8px;
+    scrollbar-width: thin;
+    flex-shrink: 0;
+  }
+  .tl-chip {
+    flex-shrink: 0;
+    min-width: 170px;
+    padding: 10px 18px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 2px solid transparent;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    text-align: left;
+  }
+  .tl-chip span {
+    font-weight: 800;
+    font-size: 0.98rem;
+    color: var(--text);
+    max-width: 240px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tl-chip-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .tl-chip small {
+    font-size: 0.8rem;
+    color: #b9c2e6;
+  }
+  .tl-chip.selected {
+    background: rgba(124, 58, 237, 0.3);
+    border-color: #8b5cf6;
+  }
+
+  /* Split editorial layout */
+  .tl-split {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 48px;
+    padding: 8px 0 8px;
+    align-items: center;
+  }
+  .tl-left {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 18px;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 0;
+  }
+  .tl-cover {
+    position: relative;
+    width: min(330px, 100%);
+    aspect-ratio: 1 / 1;
+    border-radius: 24px;
+    display: grid;
+    place-items: center;
+    color: #ffffff;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow:
+      0 24px 60px rgba(3, 6, 20, 0.55),
+      0 4px 16px rgba(124, 58, 237, 0.25);
+    flex-shrink: 1;
+  }
+  .tl-cover img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .tl-cover-tag {
+    position: absolute;
+    left: 16px;
+    bottom: 16px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: #f8fafc;
+    background: rgba(6, 9, 26, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+  }
+  .tl-cover-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .tl-cover-copy h3 {
+    margin: 0;
+    font-size: 2.3rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .tl-cover-copy p {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: #b9c2e6;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tl-play-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+    max-width: 100%;
+  }
+  .tl-play-btn {
+    height: 60px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    font-size: 1.2rem;
+    font-weight: 800;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: transform 140ms ease-out, box-shadow 140ms ease-out;
+  }
+  .tl-play-btn.primary {
+    min-width: min(260px, 100%);
+    max-width: 100%;
+    padding: 0 34px;
+    color: #0b1020;
+    background: #ffffff;
+  }
+  .tl-play-btn.shuffle {
+    width: 60px;
+    padding: 0;
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.16);
+  }
+  .tl-play-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .tl-teacher-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 16px 8px 10px;
+    border-radius: 999px;
+    background: rgba(18, 25, 61, 0.85);
+    border: 1px solid rgba(167, 139, 250, 0.3);
+  }
+  .tl-teacher-badge img,
+  .tl-tb-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    object-fit: cover;
+    display: grid;
+    place-items: center;
+    background: rgba(124, 58, 237, 0.35);
+    color: #e9d5ff;
+  }
+  .tl-tb-copy {
+    display: flex;
+    flex-direction: column;
+  }
+  .tl-tb-copy strong {
+    font-size: 0.95rem;
+    color: #f8fafc;
+  }
+  .tl-tb-copy span {
+    font-size: 0.78rem;
+    color: #b9c2e6;
+  }
+
+  .tl-right-list {
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .tl-list-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .tl-label {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #b9c2e6;
+  }
+  .tl-count {
+    font-size: 0.9rem;
+    color: #c4b5fd;
+    font-weight: 700;
+  }
+  .tl-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 4px 10px 20px 2px;
+    scrollbar-width: thin;
+  }
+  .tl-queue {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .tl-row {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    width: 100%;
+    padding: 16px 22px;
+    border-radius: 18px;
+    border: 2px solid rgba(255, 255, 255, 0.06);
+    background: rgba(18, 25, 61, 0.72);
+    text-align: left;
+    color: var(--text);
+    transition: background 160ms ease-out, transform 160ms ease-out;
+  }
+  .tl-idx {
+    width: 40px;
+    flex-shrink: 0;
+    font-size: 1.4rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: #a78bfa;
+    text-align: right;
+  }
+  .tl-thumb {
+    width: 108px;
+    aspect-ratio: 16 / 9;
+    flex-shrink: 0;
+    border-radius: 12px;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    color: #ffffff;
+    background: linear-gradient(135deg, #312e81, #0ea5e9);
+  }
+  .tl-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .tl-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .tl-body strong {
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: #f2f4ff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tl-body span {
+    font-size: 0.92rem;
+    color: #b9c2e6;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tl-dur {
+    flex-shrink: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: #fde047;
+  }
+
+  .tl-focus {
+    outline: 3px solid #ffffff !important;
+    outline-offset: 3px;
+    box-shadow: 0 0 0 7px rgba(124, 58, 237, 0.45) !important;
+    transform: scale(1.015);
+  }
+  .tl-guest {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+  }
+  .tl-guest-grid {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 48px;
+    align-items: center;
+    padding: 0 40px;
+  }
+  .tl-guest-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 18px;
+  }
+  .tl-guest-label {
+    font-size: 0.9rem;
+    font-weight: 800;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: #a78bfa;
+  }
+  .tl-guest-copy h3 {
+    font-size: 2.6rem;
+    font-weight: 800;
+    color: var(--text);
+  }
+  .tl-guest-copy p {
+    max-width: 34rem;
+    font-size: 1.15rem;
+    line-height: 1.5;
+    color: #b9c2e6;
+  }
+  .tl-guest-actions {
+    display: flex;
+    gap: 16px;
+    margin-top: 8px;
+  }
+  .tl-guest-btn {
+    min-width: 230px;
+    height: 58px;
+    padding: 0 30px;
+    border-radius: 999px;
+    font-size: 1.1rem;
+    font-weight: 800;
+  }
+  .tl-guest-btn.primary {
+    background: #7c3aed;
+    color: #ffffff;
+  }
+  .tl-guest-btn.secondary {
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #e2e8f0;
+  }
+  .tl-guest-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .tl-guest-card {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 22px 26px;
+    border-radius: 20px;
+    background: rgba(24, 33, 78, 0.85);
+    border: 1px solid rgba(167, 139, 250, 0.25);
+    color: #c4b5fd;
+  }
+  .tl-guest-card.g1 { transform: rotate(-2deg); }
+  .tl-guest-card.g2 { transform: rotate(1.5deg) translateX(14px); }
+  .tl-guest-card.g3 { transform: rotate(-1deg); }
+  .tl-guest-card strong {
+    display: block;
+    font-size: 1.2rem;
+    color: #f8fafc;
+  }
+  .tl-guest-card span {
+    font-size: 0.95rem;
+    color: #b9c2e6;
+  }
+
+  .tl-empty {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 12px;
+    padding: 30px;
+    border-radius: 22px;
+    background: rgba(18, 25, 61, 0.65);
+  }
+  .tl-empty h4 {
+    font-size: 1.45rem;
+    font-weight: 800;
+  }
+  .tl-empty p {
+    max-width: 560px;
+    color: #b9c2e6;
+  }
+  .tl-error {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 18px;
+    border-radius: 12px;
+    background: rgba(239, 68, 68, 0.18);
+    color: #fecaca;
+  }
+  .tl-error button {
+    padding: 8px 16px;
+    border-radius: 10px;
+    background: #dc2626;
+    font-weight: 700;
+  }
+  .tl-skeleton {
+    padding: 24px;
+    color: #b9c2e6;
+    font-size: 1rem;
+  }
+</style>

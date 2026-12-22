@@ -1,0 +1,29 @@
+# TASKS — ClassOS Family TV
+
+## Wave 1: QR+Token Login & Read-Only Playlist/Favorite API Integration
+
+- [DONE] **T01 · Two-Step Login UI (QR + Manual Token) & API Client** | `W1` | `Utama` | `L` | `Req: R-01, NF-01` | `after: -`
+- [DONE] **T02 · Read-Only Playlist/Favorite Integration + `>` Switcher & Refresh** | `W1` | `Utama` | `S` | `Req: R-02, NF-01` | `after: T01`
+
+## Wave 2: Single-Screen QR-or-Token Login + Dev CORS Proxy Fix
+
+- [DONE] **T03 · Proxy-Safe API Base & Silent School Token Handling** | `W2` | `Utama` | `S` | `Req: R-03, NF-01` | `after: T02`
+- [DONE] **T04 · Single-Screen Login UI (QR Tab OR Token Tab)** | `W2` | `Utama` | `M` | `Req: R-04, NF-01` | `after: T03`
+
+## Wave 3: Restore Split QR Login UI + Token-Only Switch
+
+- [DONE] **T05 · Split QR-First Login Modal & Token-Only Tab** | `W3` | `Utama` | `M` | `Req: R-05, NF-01` | `after: T04`
+
+## Wave 5: Fix Login 404, Token Tab Submit & Restore Playlist UI
+
+- [DONE] **T07 · Fix `/v1/login` 404 Proxy & Auth/Token Tab Wiring** | `W5` | `Utama` | `L` | `Req: R-07, NF-01` | `after: T06`
+- [DONE] **T08 · Restore Split Playlist Layout with `>` Switcher** | `W5` | `Utama` | `S` | `Req: R-08, NF-01` | `after: T07`
+
+## Wave 6: Remove Top 3 Buttons, Single </> Switcher & Fix Login Token Input
+
+- [DONE] **T09 · Clean Playlist Header & `<` / `>` Switcher Only** | `W6` | `Utama` | `S` | `Req: R-09, NF-01` | `after: T08`
+- [DONE] **T10 · Fix `Login / Token` Tab Focus & Input Submission** | `W6` | `Utama` | `M` | `Req: R-10, NF-01` | `after: T09`
+
+## Wave 6c: Unified List for Playlists & Favorites
+
+- [DONE] **T12 · Unified Library List & Clean Split Layout** | `W6c` | `Utama` | `M` | `Req: R-12, NF-01` | `after: T11`
