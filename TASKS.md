@@ -74,3 +74,7 @@
 ## Wave 7k: Permanently Fix `.tl-row` Focus Ring Clipping
 
 - [DONE] **T31 · Fix `.tl-row.tl-focus` Left/Right Edge Clipping** | `W7k` | `Utama` | `S` | `Req: R-31, NF-01` | `after: T30`
+
+## Wave 7l: Prevent Hero Billboard from Scrolling Under Topbar
+
+- [DONE] **T32 · Keep Hero Visible & Prevent Topbar Collision on Focus** | `W7l` | `Utama` | `M` | `Req: R-32, NF-01` | `after: T31`

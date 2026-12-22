@@ -30,6 +30,9 @@
 
   const STAGE_W = 1920;
   const STAGE_H = 1080;
+  /** Setara scroll-padding-top: tinggi topbar-float (48px) + jarak napas,
+   *  dipakai sebagai padding atas saat menghitung scroll baris terfokus. */
+  const TOPBAR_CLEARANCE = 64;
 
 
   const params = new URLSearchParams(window.location.search);
@@ -358,15 +361,24 @@
 
   const isInteractiveMenu = $derived(focusManager.activeMenu === 'character');
 
+  /** Anak pertama rows-track = hero/stage (InteractiveStage/HeroBillboard), bukan section baris. */
+  const hasHeroChild = $derived(
+    (!searchActive && focusManager.activeMenu === 'character') || heroItems.length > 0
+  );
+
   const rawRowOffsetY = $derived.by(() => {
     if (focusManager.activeMenu === 'settings' || activeQuizItem !== null) return 0;
     if (focusManager.zone === 'hero' || focusManager.zone === 'topbar') return 0;
+    // Fokus di baris konten pertama tepat di bawah Hero: kunci scroll ke 0
+    // agar Hero Billboard tetap terlihat penuh dan tidak menabrak topbar-float.
+    if (focusManager.zone !== 'rows' || (hasHeroChild && focusManager.rowIndex === 0)) return 0;
     // Ukur posisi aktual baris yang difokuskan agar scroll transform selalu
     // menampilkan baris utuh (setara scrollIntoView block:'nearest' + scroll-margin).
-    if (focusManager.zone !== 'rows') return 0;
     const m = rowMetrics[focusManager.rowIndex];
     if (!m) return 0;
-    const TOP_PAD = 10;
+    // TOP_PAD besar saat topbar melayang di atas konten (mode billboard):
+    // setara scroll-padding-top agar baris fokus tidak menabrak topbar-float.
+    const TOP_PAD = billboardVisible ? TOPBAR_CLEARANCE : 10;
     const BOT_PAD = 28;
     let target = m.top - TOP_PAD;
     // Bila baris lebih tinggi dari sisa ruang, mundurkan agar bagian bawahnya terlihat.
@@ -482,11 +494,6 @@
     }
   });
 
-  /** Anak pertama rows-track = hero/stage (InteractiveStage/HeroBillboard), bukan section baris. */
-  const hasHeroChild = $derived(
-    (!searchActive && focusManager.activeMenu === 'character') || heroItems.length > 0
-  );
-
   /** Ukur offsetTop/tinggi tiap section baris untuk scroll transform (nearest + margin). */
   function collectRowMetrics(): void {
     const track = rowsTrackEl;
@@ -509,7 +516,7 @@
     void idx;
     plQueueEl
       .querySelector<HTMLElement>(`[data-pl-row="${idx}"]`)
-      ?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+      ?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
   });
 
   $effect(() => {
@@ -1606,6 +1613,9 @@
     overflow-x: clip;
     padding: 10px 18px 0 6px;
     margin: -10px -18px 0 -6px;
+    /* Setara scroll-padding-top: konten hasil scrollIntoView/native scroll
+       tidak boleh berhenti di bawah topbar-float yang melayang. */
+    scroll-padding-top: 64px;
   }
 
   .rows-track {
