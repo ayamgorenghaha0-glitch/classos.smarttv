@@ -58,3 +58,11 @@
 
 - [DONE] **T26 · Center-Balance Library Split Like Standard** | `W7g` | `Utama` | `S` | `Req: R-26, NF-01` | `after: T25`
 - [DONE] **T27 · Square `1:1` Thumbnails on Beranda Cards** | `W7g` | `Utama` | `M` | `Req: R-27, NF-01` | `after: T26`
+
+## Wave 7h: Center `.tl-split` Horizontally in `.tl-lib`
+
+- [DONE] **T28 · Center `.tl-split` Horizontally in `.tl-lib`** | `W7h` | `Utama` | `S` | `Req: R-28, NF-01` | `after: T27`
+
+## Wave 7i: True 10-Foot TV Scale & Unclip `<` Switcher
+
+- [DONE] **T29 · True 10-Foot Smart TV Scale & Unclip `<` Switcher** | `W7i` | `Utama` | `M` | `Req: R-29, NF-01` | `after: T28`

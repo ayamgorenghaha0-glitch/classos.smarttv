@@ -449,7 +449,7 @@
               />
             {/key}
           {:else}
-            <Icon name={isFavorite ? 'heart' : 'playlist'} size={104} strokeWidth={1.3} />
+            <Icon name={isFavorite ? 'heart' : 'playlist'} size={120} strokeWidth={1.2} />
           {/if}
           <span class="tl-cover-tag">
             {isFavorite ? 'FAVORIT GURU' : 'PLAYLIST SAYA'}
@@ -469,7 +469,7 @@
                 switchCol = 0;
               }}
             >
-              <Icon name="chevLeft" size={30} strokeWidth={2.6} />
+              <Icon name="chevLeft" size={34} strokeWidth={2.6} />
             </button>
             <h3>{coverTitle}</h3>
             <button
@@ -483,7 +483,7 @@
                 switchCol = 1;
               }}
             >
-              <Icon name="chevRight" size={30} strokeWidth={2.6} />
+              <Icon name="chevRight" size={34} strokeWidth={2.6} />
             </button>
           </div>
           <p class="tl-cover-meta">
@@ -503,7 +503,7 @@
               heroCol = 0;
             }}
           >
-            <Icon name="play" size={28} />
+            <Icon name="play" size={30} />
             <span>Putar Semua</span>
           </button>
           <button
@@ -519,7 +519,7 @@
               heroCol = 1;
             }}
           >
-            <Icon name="shuffle" size={28} />
+            <Icon name="shuffle" size={30} />
           </button>
         </div>
       </section>
@@ -561,7 +561,7 @@
                     {:else}
                       <Icon
                         name={String(item.jenis) === '1' ? 'music' : 'playlist'}
-                        size={28}
+                        size={34}
                         strokeWidth={1.7}
                       />
                     {/if}
@@ -597,15 +597,17 @@
   .tl-title-row {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     min-width: 0;
     max-width: 100%;
+    /* Clearance kiri 8px agar tombol "<" tidak pernah terpotong tepi. */
+    padding-left: 8px;
   }
   .tl-switch {
     flex-shrink: 0;
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
     display: grid;
     place-items: center;
     color: #e9d5ff;
@@ -626,17 +628,19 @@
     width: 100%;
     min-height: 0;
     max-height: 100%;
+    max-width: 1560px;
+    margin: 0 auto;
     display: grid;
-    grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
-    gap: 48px;
+    grid-template-columns: 420px minmax(0, 1fr);
+    gap: 64px;
     align-items: center;
-    padding: 0;
+    padding: 12px;
   }
   .tl-left {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 18px;
+    gap: 24px;
     width: 100%;
     min-width: 0;
     min-height: 0;
@@ -644,7 +648,7 @@
     overflow-y: auto;
     overflow-x: hidden;
     scrollbar-width: none;
-    padding-right: 4px;
+    padding: 4px 8px 4px 8px;
   }
   .tl-left::-webkit-scrollbar {
     display: none;
@@ -652,9 +656,9 @@
   .tl-cover {
     position: relative;
     width: 100%;
-    max-width: 300px;
+    max-width: 400px;
     aspect-ratio: 1 / 1;
-    border-radius: 20px;
+    border-radius: 24px;
     display: grid;
     place-items: center;
     color: #ffffff;
@@ -676,9 +680,9 @@
     position: absolute;
     left: 16px;
     bottom: 16px;
-    padding: 6px 14px;
+    padding: 8px 18px;
     border-radius: 999px;
-    font-size: 0.78rem;
+    font-size: 0.9rem;
     font-weight: 800;
     letter-spacing: 0.08em;
     color: #f8fafc;
@@ -696,7 +700,7 @@
     flex: 1;
     min-width: 0;
     margin: 0;
-    font-size: 1.55rem;
+    font-size: 2.625rem;
     font-weight: 800;
     letter-spacing: -0.01em;
     color: var(--text);
@@ -706,12 +710,11 @@
   }
   .tl-cover-meta {
     margin: 0;
-    font-size: 0.92rem;
+    font-size: 1.125rem;
     font-weight: 600;
     color: #b9c2e6;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow: visible;
     max-width: 100%;
   }
   .tl-play-actions {
@@ -728,7 +731,7 @@
     align-items: center;
     justify-content: center;
     gap: 10px;
-    font-size: 1.05rem;
+    font-size: 1.25rem;
     font-weight: 800;
     border: 1px solid transparent;
     cursor: pointer;
@@ -756,13 +759,13 @@
   .tl-right-list {
     min-width: 0;
     min-height: 0;
-    max-width: 980px;
+    max-width: 1020px;
     height: auto;
     max-height: 100%;
     align-self: center;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 18px;
   }
   .tl-list-head {
     display: flex;
@@ -771,14 +774,14 @@
   }
   .tl-label {
     margin: 0;
-    font-size: 0.95rem;
+    font-size: 1.125rem;
     font-weight: 700;
-    letter-spacing: 0.12em;
+    letter-spacing: 0.14em;
     text-transform: uppercase;
     color: #b9c2e6;
   }
   .tl-count {
-    font-size: 0.9rem;
+    font-size: 1rem;
     color: #c4b5fd;
     font-weight: 700;
   }
@@ -788,23 +791,23 @@
     min-width: 0;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 4px 10px 20px 2px;
+    padding: 8px 16px 28px 6px;
     scroll-padding-top: 24px;
     scrollbar-width: thin;
   }
   .tl-queue {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 16px;
   }
   .tl-row {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 18px;
     width: 100%;
-    min-height: 68px;
-    padding: 8px 16px;
-    border-radius: 14px;
+    min-height: 88px;
+    padding: 12px 20px;
+    border-radius: 16px;
     border: 2px solid rgba(255, 255, 255, 0.06);
     background: rgba(18, 25, 61, 0.72);
     text-align: left;
@@ -812,19 +815,19 @@
     transition: background 160ms ease-out, transform 160ms ease-out, border-color 160ms ease-out;
   }
   .tl-idx {
-    width: 34px;
+    width: 44px;
     flex-shrink: 0;
-    font-size: 1.15rem;
+    font-size: 1.35rem;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
     color: #a78bfa;
     text-align: right;
   }
   .tl-thumb {
-    width: 92px;
-    aspect-ratio: 16 / 9;
+    width: 64px;
+    height: 64px;
     flex-shrink: 0;
-    border-radius: 12px;
+    border-radius: 14px;
     overflow: hidden;
     display: grid;
     place-items: center;
@@ -841,10 +844,10 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
   }
   .tl-body strong {
-    font-size: 1.02rem;
+    font-size: 1.5rem;
     font-weight: 700;
     color: #f2f4ff;
     white-space: nowrap;
@@ -852,7 +855,7 @@
     text-overflow: ellipsis;
   }
   .tl-body span {
-    font-size: 0.85rem;
+    font-size: 1.125rem;
     color: #b9c2e6;
     white-space: nowrap;
     overflow: hidden;
@@ -860,7 +863,7 @@
   }
   .tl-dur {
     flex-shrink: 0;
-    font-size: 0.92rem;
+    font-size: 1.125rem;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     color: #fde047;
