@@ -487,8 +487,13 @@
             </button>
           </div>
           <p class="tl-cover-meta">
-            {items.length} konten{#if teacherLabel} · {teacherLabel}{/if}{#if session?.schoolName} · {session.schoolName}{/if}{#if lastSyncLabel} · sinkron {lastSyncLabel}{/if}
+            {items.length} konten{#if teacherLabel} · {teacherLabel}{/if}
           </p>
+          {#if session?.schoolName || lastSyncLabel}
+            <p class="tl-cover-meta-sub">
+              {#if session?.schoolName}{session.schoolName}{/if}{#if session?.schoolName && lastSyncLabel} · {/if}{#if lastSyncLabel}sinkron {lastSyncLabel}{/if}
+            </p>
+          {/if}
         </div>
 
         <div class="tl-play-actions">
@@ -631,7 +636,7 @@
     max-width: 1560px;
     margin: 0 auto;
     display: grid;
-    grid-template-columns: 420px minmax(0, 1fr);
+    grid-template-columns: 460px minmax(0, 1fr);
     gap: 64px;
     align-items: center;
     padding: 12px;
@@ -700,9 +705,9 @@
     flex: 1;
     min-width: 0;
     margin: 0;
-    font-size: 2.625rem;
+    font-size: 2.125rem;
     font-weight: 800;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.02em;
     color: var(--text);
     white-space: nowrap;
     overflow: hidden;
@@ -715,6 +720,16 @@
     color: #b9c2e6;
     white-space: nowrap;
     overflow: visible;
+    max-width: 100%;
+  }
+  .tl-cover-meta-sub {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: #8b96c4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     max-width: 100%;
   }
   .tl-play-actions {
@@ -799,6 +814,9 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
+    padding: 6px 12px;
+    margin: 0 -12px;
+    overflow: visible;
   }
   .tl-row {
     display: flex;
@@ -807,6 +825,8 @@
     width: 100%;
     min-height: 88px;
     padding: 12px 20px;
+    margin: 0 -12px;
+    overflow: visible;
     border-radius: 16px;
     border: 2px solid rgba(255, 255, 255, 0.06);
     background: rgba(18, 25, 61, 0.72);

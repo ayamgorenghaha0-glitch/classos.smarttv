@@ -66,3 +66,7 @@
 ## Wave 7i: True 10-Foot TV Scale & Unclip `<` Switcher
 
 - [DONE] **T29 · True 10-Foot Smart TV Scale & Unclip `<` Switcher** | `W7i` | `Utama` | `M` | `Req: R-29, NF-01` | `after: T28`
+
+## Wave 7j: Unclip Title, Meta & Focus Ring Polish
+
+- [DONE] **T30 · Unclip Collection Title, Meta & Track Focus Ring** | `W7j` | `Utama` | `S` | `Req: R-30, NF-01` | `after: T29`
