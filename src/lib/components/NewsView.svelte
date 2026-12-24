@@ -1,11 +1,9 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import SectionHead from './SectionHead.svelte';
-  import SavePlaylistButton from './SavePlaylistButton.svelte';
   import { focusable } from '../nav/focusable';
   import { newsHero, newsEpisodes, newsPicks, newsTopics } from '../data/menuContent';
   import { player, parseDurationSec, type TrackSource } from '../stores/player.svelte';
-  import { toSavedItem } from '../stores/playlist.svelte';
   import {
     contentCatalog,
     stikernewsItems,
@@ -326,20 +324,6 @@
           </button>
           <span class="efoot">
             <span class="efoot-meta"><Icon name="clock" size={16} /> {ep.duration}</span>
-            <SavePlaylistButton
-              item={toSavedItem({
-                id: ep.id,
-                title: ep.title,
-                category: `${ep.topic} · Usia ${ep.age}`,
-                duration: ep.duration,
-                icon: ep.icon,
-                gradient: ep.gradient,
-                track: episodeQueue[i]
-              })}
-              {onaction}
-              zone="category"
-              index={i + 0.5}
-            />
           </span>
         </article>
       {/each}
@@ -364,20 +348,6 @@
           </button>
           <span class="pfoot">
             <span class="pfoot-meta"><Icon name="clock" size={16} /> {p.duration}</span>
-            <SavePlaylistButton
-              item={toSavedItem({
-                id: p.id,
-                title: p.title,
-                category: 'StikerNews · Pilihan Keluarga',
-                duration: p.duration,
-                icon: p.icon,
-                gradient: p.gradient,
-                track: pickTrack(p)
-              })}
-              {onaction}
-              zone="news"
-              index={i + 0.5}
-            />
           </span>
         </article>
       {/each}

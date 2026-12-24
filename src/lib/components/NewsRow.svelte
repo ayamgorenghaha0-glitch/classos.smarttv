@@ -1,9 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import SavePlaylistButton from './SavePlaylistButton.svelte';
   import { focusable } from '../nav/focusable';
   import { parseDurationSec, type TrackSource } from '../stores/player.svelte';
-  import { toSavedItem } from '../stores/playlist.svelte';
   import type { Level, NewsItem, Zone } from '../types';
   import type { IconName } from '../icons';
 
@@ -96,22 +94,6 @@
         </button>
         <span class="foot">
           <span class="date"><Icon name="clock" size={15} /> {item.date} · {item.duration}</span>
-          <SavePlaylistButton
-            item={toSavedItem({
-              id: item.id,
-              title: item.title,
-              category: `StikerNews · ${level}`,
-              duration: item.duration,
-              icon: item.icon,
-              gradient: item.gradient,
-              imageUrl: item.imageUrl,
-              description: item.description,
-              track: queue[i]
-            })}
-            {onaction}
-            zone="news"
-            index={i + 0.5}
-          />
         </span>
       </article>
     {/each}

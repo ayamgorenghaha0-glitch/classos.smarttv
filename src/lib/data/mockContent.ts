@@ -1133,6 +1133,7 @@ export function mediaToTrack(item: MediaItem, queue?: MediaItem[]): { track: Tra
   const build = (m: MediaItem): TrackSource => ({
     id: m.id,
     kind: m.kind === 'song' ? 'song' : 'news',
+    isPremium: Boolean(m.is_premium ?? m.isPremium ?? m.premium),
     title: m.title,
     subtitle: m.meta ?? m.category,
     category: m.category,

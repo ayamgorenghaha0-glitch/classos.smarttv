@@ -78,3 +78,9 @@
 ## Wave 7l: Prevent Hero Billboard from Scrolling Under Topbar
 
 - [DONE] **T32 · Keep Hero Visible & Prevent Topbar Collision on Focus** | `W7l` | `Utama` | `M` | `Req: R-32, NF-01` | `after: T31`
+
+## Wave UI-REV: 5-Point Boss Revision (TV View-Only Playlists)
+
+- [DONE] **T01 · Remove "Save to Playlist" + Default Favorit Tab + Rename Login** | `W-REV` | `Utama` | `M` | `Req: R-01, R-02, R-03, NF-01` | `after: -`
+- [DONE] **T02 · Slides Full-Image Square (1:1) & Right-Only Book Mode** | `W-REV` | `Utama` | `M` | `Req: R-04, NF-01` | `after: -`
+- [DONE] **T03 · CapCut-Style Premium Diamond Badge** | `W-REV` | `Penting` | `S` | `Req: R-05` | `after: -`

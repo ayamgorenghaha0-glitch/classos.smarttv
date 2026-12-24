@@ -1,6 +1,5 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import Icon from './Icon.svelte';
   import type { MediaItem, SimStep } from '../types';
 
   interface SlideTab {
@@ -45,7 +44,6 @@
   });
 
   const showCover = $derived(Boolean(coverSrc) && !coverFailed);
-  const activeStep = $derived(steps[index] ?? steps[0]);
   const slideCount = $derived(Math.max(steps.length, 1));
 
   let detailOpen = $state(false);
@@ -132,62 +130,42 @@
   </header>
 
   <div
-    class="slide-stage flex-1 min-h-0 flex flex-row items-center justify-between gap-8 px-12 py-4 overflow-hidden"
-    style="flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 32px; padding: 16px 48px; overflow: hidden;"
+    class="slide-stage flex-1 min-h-0 flex items-center justify-center px-12 py-4 overflow-hidden"
+    style="flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 16px 48px; overflow: hidden;"
     aria-live="polite"
   >
-    <div class="w-[46%] flex flex-col justify-center gap-4" style="display: flex; flex-direction: column; justify-content: center; gap: 16px; min-width: 0;">
-      {#if activeStep}
-        <span class="slide-icon">
-          <Icon name={activeStep.icon} size={48} strokeWidth={1.5} />
-        </span>
-        <h3 class="slide-heading">{activeStep.label}</h3>
-        <p class="slide-desc">{activeStep.hint}</p>
-        <div class="slide-pills pointer-events-none" aria-hidden="true" style="pointer-events: none;">
-          {#each steps as _, pi (pi)}
-            <span class="slide-pill" class:is-active={pi === index}></span>
-          {/each}
-        </div>
-      {/if}
-    </div>
-
-    <div
-      class="w-[50%] h-full min-h-0 flex items-center justify-end relative"
-      style="height: 100%; min-height: 0; display: flex; align-items: center; justify-content: flex-end; position: relative;"
-    >
-      {#if showCover}
-        <button
-          type="button"
-          bind:this={photoButton}
-          class="relative h-full max-h-full aspect-square max-w-full shrink-0 rounded-3xl focus:outline-none focus:ring-4 focus:ring-[#A78BFA]"
-          style="position: relative; height: 100%; max-height: 100%; max-width: 100%; aspect-ratio: 1 / 1; flex-shrink: 0; border-radius: 24px; padding: 0; border: 0; background: transparent; cursor: pointer;"
-          onclick={() => (detailOpen = true)}
-          aria-label="Lihat detail foto"
-          aria-haspopup="dialog"
+    {#if showCover}
+      <button
+        type="button"
+        bind:this={photoButton}
+        class="relative h-full max-h-full aspect-square max-w-full shrink-0 rounded-3xl focus:outline-none focus:ring-4 focus:ring-[#A78BFA]"
+        style="position: relative; height: 100%; max-height: 100%; max-width: 100%; aspect-ratio: 1 / 1; flex-shrink: 0; border-radius: 24px; padding: 0; border: 0; background: transparent; cursor: pointer;"
+        onclick={() => (detailOpen = true)}
+        aria-label="Lihat detail foto"
+        aria-haspopup="dialog"
+      >
+        <img
+          class="w-full h-full object-contain rounded-3xl"
+          style="display: block; width: 100%; height: 100%; max-height: 100%; max-width: 100%; aspect-ratio: 1 / 1; object-fit: contain; border-radius: 24px;"
+          src={coverSrc}
+          alt={item.title}
+          loading="eager"
+          decoding="async"
+          draggable="false"
+          onerror={() => (coverFailed = true)}
+        />
+        <span
+          class="pointer-events-none absolute bottom-4 right-4 inline-flex items-center rounded-full bg-[#0D1021]/80 px-4 py-2 text-[18px] font-semibold leading-none text-white shadow-lg"
+          style="position: absolute; bottom: 16px; right: 16px; pointer-events: none;"
         >
-          <img
-            class="w-full h-full object-contain rounded-3xl"
-            style="display: block; width: 100%; height: 100%; max-height: 100%; max-width: 100%; aspect-ratio: 1 / 1; object-fit: contain; border-radius: 24px;"
-            src={coverSrc}
-            alt={item.title}
-            loading="eager"
-            decoding="async"
-            draggable="false"
-            onerror={() => (coverFailed = true)}
-          />
-          <span
-            class="pointer-events-none absolute bottom-4 right-4 inline-flex items-center rounded-full bg-[#0D1021]/80 px-4 py-2 text-[18px] font-semibold leading-none text-white shadow-lg"
-            style="position: absolute; bottom: 16px; right: 16px; pointer-events: none;"
-          >
-            OK · Detail
-          </span>
-        </button>
-      {/if}
-    </div>
+          OK · Detail
+        </span>
+      </button>
+    {/if}
   </div>
 
   <footer class="slide-footer shrink-0" style="flex-shrink: 0;">
-    <p class="slide-hint">← → Ganti Slide · OK Lihat Detail · ↓ Menu Tab · ↑ Tutup</p>
+    <p class="slide-hint">→ Ganti Slide · OK Lihat Detail · ↓ Menu Tab · ↑ Tutup</p>
     <div class="slide-tabs" role="tablist" aria-label="Mode Belajar">
       {#each tabs as tab, tabIdx (tab.id)}
         <button
@@ -364,68 +342,6 @@
     background: #7c3aed;
     border-color: #a78bfa;
     box-shadow: 0 0 0 3px rgba(167, 139, 250, 0.35), 0 8px 20px rgba(0, 0, 0, 0.35);
-  }
-
-  /* ---------- Focal step content ---------- */
-
-  .slide-stage {
-    position: relative;
-    z-index: 2;
-    min-width: 0;
-  }
-
-  .slide-icon {
-    width: 48px;
-    height: 48px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: #a78bfa;
-    flex-shrink: 0;
-  }
-
-  .slide-heading {
-    margin: 0;
-    font-size: 4.5rem;
-    font-weight: 800;
-    line-height: 1.05;
-    letter-spacing: -0.02em;
-    color: #f8fafc;
-  }
-
-  .slide-desc {
-    margin: 0;
-    max-width: 18ch;
-    font-size: 2.25rem;
-    font-weight: 500;
-    line-height: 1.35;
-    color: #f8fafc;
-  }
-
-  .slide-pills {
-    margin: 0;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    height: 14px;
-    pointer-events: none;
-  }
-
-  .slide-pill {
-    width: 28px;
-    height: 14px;
-    border-radius: 999px;
-    background: #64748b;
-    flex-shrink: 0;
-  }
-
-  .slide-pill.is-active {
-    width: 72px;
-    background: #7c3aed;
-  }
-
-  .stage-focus .slide-pill.is-active {
-    box-shadow: 0 0 0 2px rgba(167, 139, 250, 0.9);
   }
 
   /* ---------- Remote hint + bottom tabs ---------- */

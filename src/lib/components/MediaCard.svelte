@@ -6,7 +6,7 @@
   interface Props {
     item: MediaItem;
     focused: boolean;
-    /** True saat fokus D-Pad berada di pill "+ Playlist" kartu ini. */
+    /** True saat fokus D-Pad berada di sub-elemen kartu (rowSub legacy). */
     subFocused?: boolean;
     isLeftEdge: boolean;
     saved?: boolean;
@@ -18,7 +18,6 @@
     /** Kartu "Lanjutkan Belajar" di Beranda: cover persegi 1:1. */
     wideThumb?: boolean;
     onSelect: () => void;
-    onTogglePlaylist?: (item: MediaItem) => void;
     onFocusMouse?: () => void;
   }
   let {
@@ -32,7 +31,6 @@
     quietBadge = false,
     wideThumb = false,
     onSelect,
-    onTogglePlaylist,
     onFocusMouse
   }: Props = $props();
 
@@ -43,17 +41,14 @@
   const pillText = $derived(
     quietBadge || (homeCard && !item.locked) ? item.duration || badgeText : badgeText
   );
+  /** Badge diamond premium: flag API boleh snake_case maupun camelCase. */
+  const isPremium = $derived(Boolean(item.is_premium ?? item.isPremium));
 
   let cardEl = $state<HTMLDivElement | null>(null);
   let imgFailed = $state(false);
   const thumbSrc = $derived(item.thumbnail || (item as {coverUrl?:string}).coverUrl || (item as {image?:string}).image || item.imageUrl || '');
   $effect(() => { void thumbSrc; imgFailed = false; });
   // Fokus D-Pad tidak memicu scroll halaman (grid statis 6 kolom).
-
-  function togglePlaylist(e: MouseEvent): void {
-    e.stopPropagation();
-    onTogglePlaylist?.(item);
-  }
 </script>
 
 <div
@@ -104,6 +99,16 @@
         </span>
       </div>
 
+      {#if isPremium}
+        <span class="premium-badge" title="Konten Premium" aria-label="Konten Premium">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true">
+            <path d="M12 1.8 21.2 12 12 22.2 2.8 12Z" />
+            <path d="M12 1.8 16.6 12 12 22.2 7.4 12Z" opacity="0.45" />
+          </svg>
+          <span class="premium-text">Premium</span>
+        </span>
+      {/if}
+
       {#if typeof item.progress === 'number' && item.progress > 0}
         <div class="progress-track">
           <div class="progress-fill" style:width={`${Math.min(100, item.progress)}%`}></div>
@@ -115,27 +120,6 @@
       <span class="title">{item.title}</span>
     </div>
   </button>
-
-  {#if onTogglePlaylist && !savedCard}
-    <button
-      type="button"
-      class="playlist-pill"
-      class:saved
-      class:sub-focused={subFocused}
-      aria-pressed={saved}
-      aria-label={saved ? 'Hapus dari Playlist Saya' : 'Tambah ke Playlist Saya'}
-      data-nav-stop
-      tabindex="-1"
-      onclick={togglePlaylist}
-    >
-      {#if saved}
-        <span class="tick" aria-hidden="true">✓</span>
-        <span>Tersimpan</span>
-      {:else}
-        <span>+ Playlist</span>
-      {/if}
-    </button>
-  {/if}
 </div>
 
 <style>
@@ -167,7 +151,7 @@
     z-index: 6;
   }
 
-  /* Fokus pindah ke pill: ring kartu ditenangkan, ring tegas ada di pill. */
+  /* Fokus pindah ke sub-elemen (rowSub): ring kartu ditenangkan. */
   .card.sub-focused .thumb {
     border-color: rgba(99, 102, 241, 0.75);
     box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.55), 0 12px 28px rgba(11, 16, 38, 0.7);
@@ -225,22 +209,6 @@
     -webkit-backdrop-filter: blur(8px);
   }
 
-  /* Beranda: status tersimpan tidak memakai hijau — tetap glass netral. */
-  .card.home-card .playlist-pill.saved {
-    background: rgba(11, 16, 38, 0.92);
-    border-color: rgba(255, 255, 255, 0.4);
-    color: #f8fafc;
-    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.5);
-  }
-
-  .card.home-card .playlist-pill.saved.sub-focused {
-    background: #6366f1;
-    box-shadow:
-      0 0 0 2px #ffffff,
-      0 0 0 5px rgba(99, 102, 241, 0.7),
-      0 0 20px rgba(99, 102, 241, 0.75);
-  }
-
   .card.saved-card:hover .thumb {
     border-color: rgba(99, 102, 241, 0.75);
     box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.4), 0 12px 28px rgba(11, 16, 38, 0.7);
@@ -283,75 +251,32 @@
     margin-right: auto;
   }
 
-  /* Badge aksi cepat di pojok kanan bawah thumbnail: muncul saat kartu fokus/hover. */
-  .playlist-pill {
+  /* Badge diamond premium di pojok KIRI-ATAS thumbnail (top-2 left-2): pill
+     amber + ikon diamond tajam + label PREMIUM. Di luar .thumb-top agar tidak
+     menabrak pill durasi di kanan; tidak ikut sorotan fokus D-Pad. */
+  .premium-badge {
     position: absolute;
-    right: 9px;
-    bottom: 44px;
-    z-index: 5;
-    height: 30px;
-    padding: 0 10px;
+    top: 8px;
+    left: 8px;
+    z-index: 3;
+    height: 24px;
+    padding: 0 10px 0 8px;
     border-radius: 999px;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    white-space: nowrap;
-    font-size: 0.78125rem;
+    gap: 5px;
+    flex-shrink: 0;
+    font-size: 0.625rem;
     font-weight: 800;
-    letter-spacing: 0.1px;
-    color: #f8fafc;
-    background: rgba(11, 16, 38, 0.92);
-    border: 1.5px solid rgba(255, 255, 255, 0.55);
-    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.5);
-    opacity: 0;
-    transform: translate3d(0, 4px, 0);
-    pointer-events: none;
-    transition:
-      opacity 160ms ease-out,
-      transform 160ms ease-out,
-      background 160ms ease-out,
-      border-color 160ms ease-out;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: #451a03;
+    background: linear-gradient(135deg, #fde68a 0%, #f59e0b 55%, #d97706 100%);
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
   }
 
-  .card.focused .playlist-pill,
-  .card.sub-focused .playlist-pill,
-  .card:hover .playlist-pill {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-    pointer-events: auto;
-  }
-
-  .playlist-pill.saved {
-    background: linear-gradient(135deg, #16a34a, #22c55e);
-    border-color: #bbf7d0;
-    box-shadow: 0 3px 14px rgba(34, 197, 94, 0.55);
-  }
-
-  .playlist-pill:hover,
-  .playlist-pill:focus-visible,
-  .playlist-pill.sub-focused {
-    border-color: #ffffff;
-    box-shadow:
-      0 0 0 2px #ffffff,
-      0 0 0 5px rgba(99, 102, 241, 0.6),
-      0 4px 16px rgba(0, 0, 0, 0.5);
-  }
-
-  .playlist-pill.sub-focused {
-    transform: translate3d(0, 0, 0) scale(1.08);
-    background: #6366f1;
-    box-shadow:
-      0 0 0 2px #ffffff,
-      0 0 0 5px rgba(99, 102, 241, 0.7),
-      0 0 20px rgba(99, 102, 241, 0.75);
-  }
-
-  .playlist-pill.saved.sub-focused {
-    background: linear-gradient(135deg, #16a34a, #22c55e);
-  }
-
-  .playlist-pill .tick {
-    font-size: 0.75rem;
+  .premium-text {
     line-height: 1;
   }
 

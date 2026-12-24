@@ -1,5 +1,5 @@
 /**
- * ClassOS Guru — Two-step auth (school site token + teacher uniq_id) and
+ * ClassOS Family — Two-step auth (school site token + teacher uniq_id) and
  * read-only Playlist / Favorite library client.
  *
  * NF-01: strictly read-only. No add/remove favorite or playlist mutations.

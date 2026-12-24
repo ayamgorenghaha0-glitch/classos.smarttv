@@ -11,14 +11,24 @@
   } from '../services/teacherLibrary';
   import { initContentFromApi } from '../stores/contentStore.svelte';
 
+  /** Sesi login opsional membawa flag premium akun (mis. akun demo). */
+  type LoginSession = TeacherSession & {
+    is_premium?: boolean;
+    isPremium?: boolean;
+    /** Akun demo lokal: login langsung, tanpa teacher_user_id / API. */
+    isDemo?: boolean;
+  };
+
   interface Props {
-    onSuccess: (session: TeacherSession) => void;
+    onSuccess: (session: LoginSession) => void;
     onClose: () => void;
+    /** Pesan konteks opsional (mis. guard report/premium) yang tampil di atas panel auth. */
+    notice?: string;
   }
 
   const QR_TTL_SECONDS = 180;
 
-  let { onSuccess, onClose }: Props = $props();
+  let { onSuccess, onClose, notice = '' }: Props = $props();
 
   const existing = loadTeacherSession();
   let tokenValue = $state('');
@@ -112,7 +122,7 @@
     if (busy) return;
     const clean = tokenValue.trim();
     if (!clean) {
-      errorMsg = 'Token guru / kode uniq_id wajib diisi terlebih dahulu.';
+      errorMsg = 'Token akun / kode uniq_id wajib diisi terlebih dahulu.';
       tokenInput?.focus();
       return;
     }
@@ -130,12 +140,31 @@
       errorMsg =
         err instanceof Error && err.message.trim()
           ? err.message
-          : 'Token guru tidak valid atau server tidak merespons. Silakan coba lagi.';
+          : 'Token akun tidak valid atau server tidak merespons. Silakan coba lagi.';
       await tick();
       tokenInput?.focus();
     } finally {
       busy = false;
     }
+  }
+
+  /** Login demo: bypass polling QR, langsung picu handler sukses yang sama. */
+  function demoLogin(): void {
+    if (busy) return;
+    busy = true;
+    errorMsg = '';
+    onSuccess({
+      accessToken: 'demo-dummy-token',
+      refreshToken: '',
+      siteToken: '',
+      teacherUserId: '',
+      teacherName: 'Akun Demo ClassOS',
+      teacherPhoto: '',
+      schoolName: '',
+      is_premium: false,
+      isPremium: false,
+      isDemo: true
+    });
   }
 
   function onTokenKeyDown(e: KeyboardEvent): void {
@@ -145,9 +174,23 @@
       void submitToken();
     }
   }
+
+  /** Enter/Space pada kotak QR memicu login demo yang sama dengan klik. */
+  function onQrDemoKeyDown(e: KeyboardEvent): void {
+    if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+      e.preventDefault();
+      e.stopPropagation();
+      demoLogin();
+    }
+  }
+
+  /** Action susulan `focusable`: kembalikan tabindex 0 agar kotak QR ikut Tab order. */
+  function tabbable(node: HTMLElement): void {
+    node.tabIndex = 0;
+  }
 </script>
 
-<div class="teacher-login" role="dialog" aria-modal="true" aria-label="Login ClassOS Guru">
+<div class="teacher-login" role="dialog" aria-modal="true" aria-label="Login ClassOS Family">
   <div class="tl-card">
     <!-- Left: Artwork + ClassOS badge -->
     <section class="tl-left" aria-hidden="true">
@@ -158,9 +201,9 @@
         <span>ClassOS</span>
       </div>
       <div class="tl-art-caption">
-        <p class="tl-art-eyebrow">ClassOS Guru</p>
-        <h3>Pustaka Guru di TV Keluarga</h3>
-        <p class="tl-art-sub">Nikmati playlist dan favorit yang dikelola langsung dari HP guru.</p>
+        <p class="tl-art-eyebrow">ClassOS Family</p>
+        <h3>Pustaka ClassOS Family di TV</h3>
+        <p class="tl-art-sub">Nikmati playlist dan favorit yang dikelola langsung dari aplikasi mobile.</p>
         {#if session?.schoolName}
           <span class="tl-school">Sekolah: {session.schoolName}</span>
         {/if}
@@ -171,8 +214,8 @@
     <section class="tl-right">
       <div class="tl-top">
         <div>
-          <h2 class="tl-title">Masuk Guru</h2>
-          <p class="tl-subtitle">Pindai QR dari HP atau gunakan token guru.</p>
+          <h2 class="tl-title">Masuk ClassOS Family</h2>
+          <p class="tl-subtitle">Gunakan HP dan Aplikasi SpeedID untuk Login (Scan atau Input kode MyID)</p>
         </div>
         <button
           type="button"
@@ -185,7 +228,11 @@
         </button>
       </div>
 
-      <div class="tl-tabs" role="tablist" aria-label="Metode login guru">
+      {#if notice}
+        <p class="tl-notice" role="status">{notice}</p>
+      {/if}
+
+      <div class="tl-tabs" role="tablist" aria-label="Metode login akun">
         <button
           type="button"
           role="tab"
@@ -195,7 +242,7 @@
           onclick={() => void switchMode('qr')}
           use:focusable={{ zone: 'modal', index: 0, onSelect: () => void switchMode('qr') }}
         >
-          QR
+          Scan QRCode
         </button>
         <button
           type="button"
@@ -206,20 +253,29 @@
           onclick={() => void switchMode('token')}
           use:focusable={{ zone: 'modal', index: 1, onSelect: () => void switchMode('token') }}
         >
-          Login / Token
+          Manual/Input
         </button>
       </div>
 
       {#if mode === 'qr'}
         <div class="tl-qr-panel">
           <div class="tl-qr-ring">
-            <div class="tl-qr-card">
+            <div
+              class="tl-qr-card"
+              role="button"
+              tabindex="0"
+              aria-label="Masuk dengan akun demo (klik kode QR)"
+              onclick={demoLogin}
+              onkeydown={onQrDemoKeyDown}
+              use:focusable={{ zone: 'modal', index: 3, onSelect: demoLogin }}
+              use:tabbable
+            >
               <svg
                 class="tl-qr-svg"
                 viewBox={`0 0 ${qrModules.n} ${qrModules.n}`}
                 shape-rendering="crispEdges"
                 role="img"
-                aria-label="Kode QR login ClassOS Guru"
+                aria-label="Kode QR login ClassOS Family"
               >
                 {#each qrModules.cells as on, i}
                   {#if on}
@@ -261,7 +317,7 @@
       {:else}
         <div class="tl-token-panel" aria-busy={busy}>
           <label class="tl-field">
-            <span>Token Guru</span>
+            <span>Token Akun</span>
             <input
               bind:this={tokenInput}
               type="text"
@@ -274,7 +330,7 @@
                 if (errorMsg) errorMsg = '';
               }}
               onkeydown={onTokenKeyDown}
-              placeholder="Masukkan token / uniq_id guru..."
+              placeholder="Masukkan token / uniq_id akun..."
               use:focusable={{
                 zone: 'modal',
                 index: 3,
@@ -319,6 +375,9 @@
         </div>
       {/if}
 
+      <p class="tl-speedid-note">
+        Note: Aplikasi SpeedID bisa didownload di Playstore / App Store.
+      </p>
       <p class="tl-hint">D-Pad untuk pindah fokus · Enter untuk pilih/isi · Back/Esc untuk tutup</p>
     </section>
   </div>
@@ -337,7 +396,7 @@
   }
   .tl-card {
     width: min(72rem, 94vw);
-    height: min(43rem, 90vh);
+    height: min(41rem, 92vh);
     display: grid;
     grid-template-columns: 46fr 54fr;
     border-radius: 1.75rem;
@@ -445,8 +504,8 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 1.15rem;
-    padding: 2.25rem 2.75rem;
+    gap: 0.95rem;
+    padding: 1.9rem 2.5rem;
     min-width: 0;
   }
   .tl-top {
@@ -476,6 +535,18 @@
     color: #e2e8f0;
     font-size: 1.15rem;
     font-weight: 700;
+  }
+
+  .tl-notice {
+    margin: 0;
+    padding: 0.75rem 1rem;
+    border-radius: 0.8rem;
+    background: rgba(245, 158, 11, 0.16);
+    border: 1px solid rgba(251, 191, 36, 0.5);
+    color: #fde68a;
+    font-size: 0.95rem;
+    font-weight: 600;
+    line-height: 1.45;
   }
 
   .tl-tabs {
@@ -516,8 +587,8 @@
     box-shadow: 0 1rem 2.5rem rgba(124, 58, 237, 0.25);
   }
   .tl-qr-card {
-    width: 12.5rem;
-    height: 12.5rem;
+    width: 11.5rem;
+    height: 11.5rem;
     padding: 0.85rem;
     border-radius: 1.1rem;
     background: #ffffff;
@@ -684,6 +755,13 @@
     color: #fecaca;
     font-size: 0.92rem;
     font-weight: 600;
+  }
+  .tl-speedid-note {
+    margin: 0;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #93a4d8;
+    text-align: center;
   }
   .tl-hint {
     margin: auto 0 0;

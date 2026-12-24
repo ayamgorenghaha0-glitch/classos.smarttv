@@ -20,6 +20,8 @@ export interface TrackSource {
   duration: number;
   /** Opsional, dipakai bilah pemutar global & modal expanded. */
   kind?: MediaKind;
+  /** Trek berasal dari konten premium — dipakai guard akses saat playback. */
+  isPremium?: boolean;
   subtitle?: string;
   category?: string;
   icon?: IconName;

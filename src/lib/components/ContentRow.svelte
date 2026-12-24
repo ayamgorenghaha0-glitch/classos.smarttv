@@ -15,7 +15,6 @@
     savedRow?: boolean;
     isSaved: (id: string) => boolean;
     onSelectCard: (item: MediaItem, rowItems: MediaItem[]) => void;
-    onTogglePlaylist: (item: MediaItem) => void;
     onFocusCard: (rowIdx: number, colIdx: number) => void;
   }
   let {
@@ -28,7 +27,6 @@
     savedRow = false,
     isSaved,
     onSelectCard,
-    onTogglePlaylist,
     onFocusCard
   }: Props = $props();
 
@@ -65,7 +63,6 @@
         quietBadge={quietBadge}
         wideThumb={maxItems !== undefined && row.id === 'home-continue'}
         onSelect={() => onSelectCard(item, visibleItems)}
-        onTogglePlaylist={onTogglePlaylist}
         onFocusMouse={() => onFocusCard(rowIdx, colIdx)}
       />
     {/each}

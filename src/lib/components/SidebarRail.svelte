@@ -17,8 +17,13 @@
     onClearSearch?: () => void;
     profileName: string;
     guestMode?: boolean;
+    /** User premium -> badge PLUS + tanggal kedaluwarsa di footer profil. */
+    premium?: boolean;
+    /** Tanggal kedaluwarsa paket (Date/ISO string); kosong = tanpa tanggal. */
+    premiumUntil?: Date | string | number | null;
     footFocused?: boolean;
     onOpenLogin?: () => void;
+    onOpenAccount?: () => void;
     /** Track aktif; slot bawah hanya dirender bila non-null (Spotify TV pattern). */
     currentTrack?: TrackSource | null;
     /** Posisi putar live (detik) dari player global. */
@@ -45,8 +50,11 @@
     onClearSearch,
     profileName,
     guestMode = false,
+    premium = false,
+    premiumUntil = null,
     footFocused = false,
     onOpenLogin,
+    onOpenAccount,
     currentTrack = null,
     currentTime = 0,
     duration = 0,
@@ -75,6 +83,20 @@
   const discIcon = $derived(currentTrack?.icon ?? 'music');
 
   let searchInputEl = $state<HTMLInputElement | null>(null);
+
+  /** Nama bulan ringkas Bahasa Indonesia untuk label "Exp: 5 Jul 2027". */
+  const MONTHS_SHORT_ID = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+    'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
+  ];
+
+  /** Label kedaluwarsa premium; string kosong bila tanggal tidak valid. */
+  const premiumExpiryLabel = $derived.by(() => {
+    if (premiumUntil == null) return '';
+    const d = premiumUntil instanceof Date ? premiumUntil : new Date(premiumUntil);
+    if (Number.isNaN(d.getTime())) return '';
+    return `Exp: ${d.getDate()} ${MONTHS_SHORT_ID[d.getMonth()]} ${d.getFullYear()}`;
+  });
   // Fokus visual input saat slot Search sidebar aktif (caret & scroll teks).
   $effect(() => {
     if (expanded && searchFocused) searchInputEl?.focus();
@@ -240,13 +262,30 @@
         </span>
       </button>
     {:else}
-      <div class="rail-foot">
-        <div class="avatar">{profileName.slice(0, 1).toUpperCase()}</div>
-        <div class="foot-text" class:visible={expanded}>
-          <strong>{profileName}</strong>
-          <span>Hisense VIDAA</span>
-        </div>
-      </div>
+      <button
+        type="button"
+        class="rail-foot account"
+        class:focused={footFocused}
+        onclick={() => onOpenAccount?.()}
+        aria-label={`${profileName} — buka menu akun`}
+      >
+        <span class="avatar">{profileName.slice(0, 1).toUpperCase()}</span>
+        <span class="foot-text" class:visible={expanded}>
+          <span class="foot-name-row">
+            <strong>{profileName}</strong>
+            {#if premium}
+              <span class="plus-badge" title="Member Premium" aria-label="Member Premium ClassOS">
+                <svg viewBox="0 0 24 24" width="8" height="8" fill="currentColor" aria-hidden="true">
+                  <path d="M12 1.8 21.2 12 12 22.2 2.8 12Z" />
+                  <path d="M12 1.8 16.6 12 12 22.2 7.4 12Z" opacity="0.45" />
+                </svg>
+                PREMIUM
+              </span>
+            {/if}
+          </span>
+          <span>{premium ? (premiumExpiryLabel || 'Premium aktif') : 'Hisense VIDAA'}</span>
+        </span>
+      </button>
     {/if}
   {/if}
 </aside>
@@ -741,6 +780,19 @@
     box-shadow: 0 0 0 3px var(--focus), 0 0 18px rgba(168, 85, 247, 0.55);
   }
 
+  .rail-foot.account {
+    width: 100%;
+    min-height: 44px;
+    padding: 4px 8px 4px 20px;
+    border-radius: 14px;
+    transition: background-color 140ms ease-out, box-shadow 140ms ease-out;
+  }
+
+  .rail-foot.account.focused {
+    background: rgba(124, 58, 237, 0.28);
+    box-shadow: 0 0 0 3px var(--focus), 0 0 18px rgba(168, 85, 247, 0.55);
+  }
+
   .rail-foot.guest .avatar {
     color: var(--violet-light);
     background: rgba(124, 58, 237, 0.22);
@@ -775,13 +827,40 @@
     transform: translate3d(0, 0, 0);
   }
 
+  .foot-name-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
   .foot-text strong {
     font-size: 15px;
     font-weight: 700;
     color: var(--text);
   }
 
-  .foot-text span {
+  /* Pill PREMIUM amber + diamond: konsisten dengan .premium-badge di MediaCard,
+     diperkecil agar muat sebaris dengan nama profil. */
+  .plus-badge {
+    height: 15px;
+    padding: 0 5px 0 4px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+    font-size: 8.5px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    line-height: 1;
+    color: #451a03;
+    background: linear-gradient(135deg, #fde68a 0%, #f59e0b 55%, #d97706 100%);
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  }
+
+  .foot-text > span {
     font-size: 12px;
     color: var(--muted);
   }

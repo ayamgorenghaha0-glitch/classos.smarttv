@@ -13,6 +13,7 @@
     menuLabel: string;
     onFocusCol: (col: number) => void;
     onOpenLogin: () => void;
+    onOpenAccount: () => void;
     onOpenSettings: () => void;
     onOpenPlayer: () => void;
     onRefresh: () => void;
@@ -26,6 +27,7 @@
     menuLabel,
     onFocusCol,
     onOpenLogin,
+    onOpenAccount,
     onOpenSettings,
     onOpenPlayer,
     onRefresh
@@ -40,7 +42,7 @@
     if (focusedCol === 0) onOpenPlayer();
     else if (guestMode && focusedCol === 1) onOpenLogin();
     // Saat pill profil tersembunyi (audio aktif) kolom 1 langsung ke Refresh.
-    else if (!audioActive && focusedCol === 1) onOpenSettings();
+    else if (!audioActive && focusedCol === 1) onOpenAccount();
     else onRefresh();
   }
 </script>
@@ -82,7 +84,7 @@
         type="button"
         class="top-pill profile-pill"
         class:focused={active && focusedCol === 1}
-        onclick={onOpenSettings}
+        onclick={onOpenAccount}
         onmouseenter={() => onFocusCol(1)}
       >
         <span class="mini-avatar">{profileName.slice(0, 1).toUpperCase()}</span>

@@ -1,12 +1,19 @@
 # PROJECT_STATE — ClassOS Family TV
 
-LAST WAVE: W7l (PASS)
+LAST WAVE: UI-REV (PASS)
 
 ## ACTIVE QUEUE (Next 3 Tasks)
-- None unblocked — T32 completed and verified; awaiting next wave payload.
+- None unblocked — T01/T02/T03 completed and verified; awaiting next wave payload.
 
 ## Current Wave
-W1 (QR+Token Login & Read-Only Playlist/Favorite API Integration) — PASS
+W-REV (5-Point Boss Revision: TV View-Only Playlists, Slides Book Mode, Premium Badge) — PASS
+- T01: Removed every playlist-mutation surface — `MediaCard` "+ Playlist" pill, `HeroBillboard` Playlist button, `PlayerOverlay` detail "Tambah ke Playlist" button, `SavePlaylistButton` usages in `SpotlightRow`/`NewsRow`/`NewsView`/`SongsView`, remote `Favorite`-key toggle, `rowSub` sub-focus (`rowSubEnabled:false`), `pendingAction`/`togglePlaylistSave` in `App.svelte`. Hero focus grid re-counted ([4] multi / [2] single; non-home [2]); detail overlay grid 4/3 → 3/2 cols. Playlist Saya (`TeacherLibraryView`) now defaults to `Favorit` (index 0, placed before playlists). Login renamed `ClassOS Guru` → `ClassOS Family` (`TeacherLoginModal`, `TeacherLibraryView` guest copy, `teacherLibrary.ts` doc comment).
+- T02: `SlideScreen` stage is now a single centered 1:1 square image — external step icon/heading/description/pills removed (NF-01); hint updated to right-only. `PlayerOverlay.handleSlideHorizontal` advances only on D-pad Right, clamped at end of deck; Left is swallowed (no prev-slide nav).
+- T03: `MediaCard` shows a compact amber/gold diamond badge at the thumbnail top-right when `item.is_premium ?? item.isPremium` (fields added to `MediaItem`).
+- Verify: `npm run build && npm run check` — PASS (0 errors; 2 pre-existing warnings in `PlayerOverlay.svelte`).
+- Note: `SavePlaylistButton.svelte`, `ProjectsView.svelte`, `PlaylistModal.svelte`, `AudioPlayerBar.svelte` remain as unused legacy code (not imported by `App.svelte`); live TV surfaces are fully view/watch-only.
+
+## Previous wave: W1 (QR+Token Login & Read-Only Playlist/Favorite API Integration) — DONE
 - T01: Added typed two-step auth + read-only library client `src/lib/services/teacherLibrary.ts` (`POST /v1/login` site token -> persisted `accessToken`/`refreshToken`; `POST /v1/scan-uniq-id` Bearer -> `teacher_user_id = data.user_id`; handles HTTP 401 with single refresh retry + re-auth prompt and HTTP 200 `success: false` errors). Replaced login modal content with `TeacherLoginModal.svelte` (school token step + QR/manual `uniq_id` step, D-Pad modal focus trap, keyboard input support).
 - T02: Added `TeacherLibraryView.svelte` on the Playlist menu with `>` header switcher (Playlist Guru ↔ Favorit Guru), playlist selector chips (`Show_Playlists` + `Show_Playlist`), favorite list (`Show_Favorite_List`), client-side HTMLAudio metadata duration cache (persisted in localStorage), manual Sync/Refresh button, empty `data: []` states, and playback through the existing global audio engine. Strictly read-only (NF-01): no add/remove favorite or playlist mutations.
 - Verify: `npm run check && npm run build` — PASS (0 errors; only 2 pre-existing warnings in `PlayerOverlay.svelte`).

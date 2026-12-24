@@ -1,9 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import SavePlaylistButton from './SavePlaylistButton.svelte';
   import { focusable } from '../nav/focusable';
   import { player } from '../audio/player.svelte';
-  import { toEduSong, type SavedPlaylistItem } from '../stores/playlist.svelte';
   import { toneStyle } from '../tones';
   import { songCues } from '../data/songSources';
   import type { CharacterItem, MenuId, SongOfDay } from '../types';
@@ -34,20 +32,6 @@
     const s = Math.max(0, Math.floor(sec));
     return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
   }
-
-  const eduSong = $derived<SavedPlaylistItem>(
-    toEduSong({
-      id: song.id,
-      title: song.title,
-      subtitle: song.artist,
-      duration: song.duration,
-      gradient: song.gradient,
-      icon: song.icon,
-      imageUrl: song.imageUrl,
-      src: song.src,
-      lyrics: songCues[song.id] ?? []
-    })
-  );
 
   function togglePlay(): void {
     if (active) {
@@ -103,7 +87,6 @@
             <Icon name={playing ? 'pause' : 'play'} size={20} strokeWidth={2.4} />
           </button>
           <span class="time">{active ? fmt(player.time) : fmt(song.duration)}</span>
-          <SavePlaylistButton item={eduSong} {onaction} zone="category" index={0.5} />
         </div>
       </div>
     </div>
@@ -241,9 +224,6 @@
     display: flex;
     align-items: center;
     gap: 14px;
-  }
-  .ctl :global(.save-pill) {
-    margin-left: auto;
   }
   .play {
     width: 44px;

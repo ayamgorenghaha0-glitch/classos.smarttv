@@ -17,12 +17,13 @@
     simPreset: SimPreset | null;
     overlayRow: number;
     overlayCol: number;
-    isSaved: boolean;
     onUpdateLayout: (rows: number[], resetRow?: number, resetCol?: number) => void;
     onFocusCell: (row: number, col: number) => void;
-    onToggleSave: (item: MediaItem) => void;
     onOpenBelajar: (item: MediaItem, fromPlayer?: boolean) => void;
     onLaunchItem: (item: MediaItem) => void;
+    isGuest: boolean;
+    hasPremiumAccess: boolean;
+    onOpenLogin: (reason?: 'report' | 'premium') => void;
     onClose: () => void;
     onConfirmExit: () => void;
     onNotify: (message: string) => void;
@@ -33,12 +34,13 @@
     simPreset,
     overlayRow,
     overlayCol,
-    isSaved,
     onUpdateLayout,
     onFocusCell,
-    onToggleSave,
     onOpenBelajar,
     onLaunchItem,
+    isGuest,
+    hasPremiumAccess,
+    onOpenLogin,
     onClose,
     onConfirmExit,
     onNotify
@@ -258,10 +260,12 @@
     }
   }
 
-  /** ArrowLeft/Right saat stage Slide fokus → ganti slide (dipanggil App sebelum focusManager). */
+  /** Stage Slide Book Mode: HANYA panah kanan maju (kanan-saja, dijepit di
+   *  ujung deck — tanpa navigasi slide mundur). Dipanggil App sebelum
+   *  focusManager; mengembalikan true bila stage sedang fokus. */
   export function handleSlideHorizontal(dir: 'left' | 'right'): boolean {
     if (mode !== 'belajar' || belajarTab !== 'slides' || overlayRow !== 1) return false;
-    belajarSlideMove(dir === 'left' ? -1 : 1);
+    if (dir === 'right') belajarSlideTo(simCursor + 1);
     return true;
   }
 
@@ -269,11 +273,6 @@
     const n = belajarSteps.length;
     if (!n) return;
     simCursor = Math.max(0, Math.min(n - 1, idx));
-  }
-
-  /** Geser slide ±1 (tombol panah kanvas & D-Pad ArrowLeft/ArrowRight), dijepit di ujung. */
-  function belajarSlideMove(delta: number): void {
-    belajarSlideTo(simCursor + delta);
   }
 
   function nextBelajarQuiz(): void {
@@ -337,9 +336,9 @@
     }
   });
 
-  // Detail artikel StikerNews punya tombol ekstra "Belajar" → 4 kolom fokus.
+  // Detail artikel StikerNews punya tombol ekstra "Belajar" → 3 kolom fokus.
   $effect(() => {
-    if (mode === 'detail') onUpdateLayout([item?.kind === 'news' ? 4 : 3]);
+    if (mode === 'detail') onUpdateLayout([item?.kind === 'news' ? 3 : 2]);
   });
 
   function stopLearnSpeech(): void {
@@ -597,6 +596,11 @@
   const reportIndexes = $derived([reportProv, reportKab, reportSchool, reportLevel, reportIssue]);
 
   function openReportModal(): void {
+    // Guard guest: laporan wajib login — alihkan ke modal login, jangan buka form.
+    if (isGuest) {
+      onOpenLogin('report');
+      return;
+    }
     reportProv = 0;
     reportKab = 0;
     reportSchool = 0;
@@ -629,6 +633,10 @@
   }
 
   function submitReport(): void {
+    if (isGuest) {
+      onOpenLogin('report');
+      return;
+    }
     if (reportSubmitted) return;
     reportSubmitted = true;
     reportTimer = setTimeout(closeReportModal, 1800);
@@ -667,6 +675,29 @@
     }
   }
 
+  // ---------------- Guard Premium ----------------
+  /** Trek aktif premium tapi user belum punya akses → aksi playback dialihkan ke login. */
+  const premiumPlaybackBlocked = $derived(Boolean(player.info?.isPremium) && !hasPremiumAccess);
+
+  function guardPremiumPlayback(): boolean {
+    if (!premiumPlaybackBlocked) return false;
+    onOpenLogin('premium');
+    return true;
+  }
+
+  /** Putar/jeda: pause selalu diizinkan; resume trek premium tanpa akses diblokir. */
+  function onTogglePlay(): void {
+    if (player.status === 'playing' || !guardPremiumPlayback()) player.toggle();
+  }
+
+  function onPrevTrack(): void {
+    if (!guardPremiumPlayback()) player.prev();
+  }
+
+  function onNextTrack(): void {
+    if (!guardPremiumPlayback()) player.next();
+  }
+
   /** Eksekusi kontrol yang sedang fokus saat tombol Enter ditekan. */
   export function activateCurrent(): void {
     if (mode === 'exit') {
@@ -679,11 +710,9 @@
       if (item.kind === 'news') {
         if (overlayCol === 0) onLaunchItem(item);
         else if (overlayCol === 1) onOpenBelajar(item);
-        else if (overlayCol === 2) onToggleSave(item);
         else onClose();
       } else {
         if (overlayCol === 0) onLaunchItem(item);
-        else if (overlayCol === 1) onToggleSave(item);
         else onClose();
       }
       return;
@@ -773,13 +802,13 @@
           else musicTab = tabCol === 0 ? 'info' : 'lyrics';
         }
       } else if (overlayRow === lyricsFocusRow) {
-        player.toggle();
+        onTogglePlay();
       } else if (overlayRow === speedRowIdx) {
         player.setPlaybackRate(PODCAST_RATES[overlayCol] ?? 1);
       } else if (overlayRow === transportRowIdx) {
-        if (overlayCol === 0) player.prev();
-        else if (overlayCol === 1) player.toggle();
-        else if (overlayCol === 2) player.next();
+        if (overlayCol === 0) onPrevTrack();
+        else if (overlayCol === 1) onTogglePlay();
+        else if (overlayCol === 2) onNextTrack();
       }
     }
   }
@@ -863,19 +892,8 @@
             type="button"
             class="obtn secondary"
             class:focused={overlayRow === 0 && overlayCol === (item.kind === 'news' ? 2 : 1)}
-            onclick={() => onToggleSave(item)}
-            onmouseenter={() => onFocusCell(0, item.kind === 'news' ? 2 : 1)}
-          >
-            <Icon name={isSaved ? 'check' : 'plus'} size={20} />
-            <span>{isSaved ? 'Hapus dari Playlist' : 'Tambah ke Playlist'}</span>
-          </button>
-
-          <button
-            type="button"
-            class="obtn secondary"
-            class:focused={overlayRow === 0 && overlayCol === (item.kind === 'news' ? 3 : 2)}
             onclick={onClose}
-            onmouseenter={() => onFocusCell(0, item.kind === 'news' ? 3 : 2)}
+            onmouseenter={() => onFocusCell(0, item.kind === 'news' ? 2 : 1)}
           >
             <Icon name="back" size={20} />
             <span>Kembali</span>
@@ -1482,7 +1500,7 @@
               type="button"
               class="obtn secondary"
               class:focused={overlayRow === transportRow && overlayCol === 0}
-              onclick={() => player.prev()}
+              onclick={onPrevTrack}
               onmouseenter={() => onFocusCell(transportRow, 0)}
             >
               <Icon name="skipBack" size={18} /> Sebelumnya
@@ -1491,7 +1509,7 @@
               type="button"
               class="obtn primary"
               class:focused={overlayRow === transportRow && overlayCol === 1}
-              onclick={() => player.toggle()}
+              onclick={onTogglePlay}
               onmouseenter={() => onFocusCell(transportRow, 1)}
             >
               <Icon name={playing ? 'pause' : 'play'} size={20} />
@@ -1501,7 +1519,7 @@
               type="button"
               class="obtn secondary"
               class:focused={overlayRow === transportRow && overlayCol === 2}
-              onclick={() => player.next()}
+              onclick={onNextTrack}
               onmouseenter={() => onFocusCell(transportRow, 2)}
             >
               <Icon name="skipForward" size={18} /> Berikutnya

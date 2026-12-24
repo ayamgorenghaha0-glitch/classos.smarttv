@@ -161,6 +161,10 @@ export interface MediaItem {
   /** Jenjang lagu edukasi terdeteksi dari url_audio: SD/SMP/SMA/Umum. */
   level?: string;
   playlistSource?: 'StikerNews' | 'Lagu Edukasi' | 'Belajar' | 'Karakter';
+  /** Flag premium dari API (bisa snake_case `is_premium` atau camelCase `isPremium`). */
+  is_premium?: boolean;
+  isPremium?: boolean;
+  premium?: boolean;
 }
 
 export interface ContentRowData {

@@ -8,10 +8,12 @@
   import TeacherLoginModal from './lib/components/TeacherLoginModal.svelte';
   import TeacherLibraryView from './lib/components/TeacherLibraryView.svelte';
   import {
+    clearTeacherSession,
     loadTeacherSession,
     type TeacherSession
   } from './lib/services/teacherLibrary';
   import PlayerOverlay from './lib/components/PlayerOverlay.svelte';
+  import PremiumModal from './lib/components/PremiumModal.svelte';
   import QuizStage from './lib/components/QuizStage.svelte';
   import SettingsStage from './lib/components/SettingsStage.svelte';
   import SidebarRail from './lib/components/SidebarRail.svelte';
@@ -21,11 +23,12 @@
   import { playlistQueue } from './lib/data/playlistTracks';
   import { songCues } from './lib/data/songSources';
   import { resolveKey } from './lib/nav/keys';
+  import { focusable } from './lib/nav/focusable';
   import { nav } from './lib/nav/nav.svelte';
   import { focusManager } from './lib/navigation/focusManager.svelte';
   import { settings } from './lib/settings.svelte';
   import { player, fmtTime } from './lib/stores/player.svelte';
-  import { resolveSavedImage, savedPlaylist, toSavedItem } from './lib/stores/playlist.svelte';
+  import { resolveSavedImage, savedPlaylist } from './lib/stores/playlist.svelte';
   import type { ContentRowData, MediaItem, MenuId, OverlayKind, SimPreset } from './lib/types';
 
   const STAGE_W = 1920;
@@ -43,7 +46,31 @@
   const isGuest = $derived(!isAuthenticated);
   let loginModalOpen = $state(params.get('view') === 'login');
   let teacherSession = $state<TeacherSession | null>(loadTeacherSession());
-  let pendingAction = $state<{ type: 'ADD_TO_PLAYLIST'; itemId: string } | null>(null);
+  /** Premium demo lokal: diset setelah aktivasi paket di modal QRIS (Step 4 OK). */
+  let demoPremiumActive = $state(false);
+  /** Tanggal kedaluwarsa paket premium dari Step 4 aktivasi (demo). */
+  let premiumUntil = $state<Date | null>(null);
+  /** Akses konten premium: sesi akun keluarga (non-guest) dengan teacher session aktif. */
+  const hasPremiumAccess = $derived(
+    !isGuest &&
+      (Boolean(teacherSession?.teacherUserId) || demoPremiumActive)
+  );
+  /** Trek aktif berasal dari konten premium tapi user belum punya akses. */
+  const premiumPlaybackBlocked = $derived(Boolean(player.info?.isPremium) && !hasPremiumAccess);
+  /** Pesan konteks yang ditampilkan di TeacherLoginModal (mis. guard report/premium). */
+  let loginNotice = $state('');
+  /** Item premium yang ditunda: disimpan saat guest membuka login dari konten premium,
+   *  diputar/dialihkan ke PremiumModal setelah login berhasil. */
+  let pendingPremiumItem = $state<MediaItem | null>(null);
+  /** Popup upgrade (QR) untuk user yang sudah login tapi belum premium. */
+  let premiumModalOpen = $state(false);
+  /** Step awal PremiumModal: 'gate' (popup premium guest) atau 'plans' (langganan/QRIS). */
+  let premiumModalStep = $state<'gate' | 'plans'>('plans');
+  /** Popover akun (Pengaturan / Keluar) dari pill profil topbar & footer sidebar. */
+  let accountPopoverOpen = $state(false);
+  let accountAnchor = $state<'top' | 'side'>('top');
+  let accountPrevFocus: HTMLElement | null = null;
+  let premiumReturnFocus = nav.snapshot();
   let previousDomFocus: HTMLElement | null = null;
   let previousNavFocus = nav.snapshot();
 
@@ -78,10 +105,10 @@
    * 6 menu utama + 1 slot search + 3 slot kondisional mini-player (W6):
    * [judul/equalizer → NowPlaying], [Pause/Play], [X stop & clear].
    */
-  const guestFootVisible = $derived(isGuest && player.info === null);
-  const guestFootIndex = 1 + menuItems.length;
+  const footVisible = $derived(player.info === null);
+  const footIndex = 1 + menuItems.length;
   const sidebarCount = $derived(
-    1 + menuItems.length + (player.info !== null ? 3 : 0) + (guestFootVisible ? 1 : 0)
+    1 + menuItems.length + (player.info !== null ? 3 : footVisible ? 1 : 0)
   );
   const npSlot = $derived(
     focusManager.zone === 'sidebar' && player.info !== null
@@ -93,6 +120,23 @@
   const npCloseFocused = $derived(npSlot === 2);
 
   const profileLabel = $derived(settings.profile === 'family' ? 'Keluarga' : 'Bagus');
+
+  /** Tanggal kedaluwarsa premium untuk badge sidebar: state Step 4, atau field
+   *  premiumUntil/endDate yang mungkin dibawa sesi guru dari API. */
+  const premiumExpiry = $derived.by<Date | null>(() => {
+    if (premiumUntil) return premiumUntil;
+    const s = teacherSession as
+      | (TeacherSession & {
+          premiumUntil?: string | number | Date;
+          endDate?: string | number | Date;
+          premium_until?: string | number | Date;
+        })
+      | null;
+    const raw = s?.premiumUntil ?? s?.endDate ?? s?.premium_until;
+    if (!raw) return null;
+    const d = new Date(raw);
+    return Number.isNaN(d.getTime()) ? null : d;
+  });
 
   const allCatalogItems = $derived(Object.values(contentCatalog).flatMap((r) => r.flatMap((row) => row.items)));
 
@@ -232,6 +276,30 @@
     return out;
   }
 
+  /** [DEMO-QA] Sisipkan 1 kartu premium dummy di awal daftar StikerNews.
+   *  Shape dikloning dari item pertama yang ada (thumbnail/media URL valid
+   *  dipakai ulang); guard premium di launchMediaItem tetap menahan playback
+   *  untuk user guest/non-premium. */
+  const DEMO_PREMIUM_ID = 'demo-premium-01';
+  function withDemoPremiumItem(rows: ContentRowData[]): ContentRowData[] {
+    const pool = rows.flatMap((r) => r.items);
+    if (pool.length === 0 || pool.some((i) => i.id === DEMO_PREMIUM_ID)) return rows;
+    const seed = pool[0];
+    const demo: MediaItem = {
+      ...seed,
+      id: DEMO_PREMIUM_ID,
+      title: '[DEMO] Rahasia Antariksa & Lubang Hitam',
+      is_premium: true,
+      isPremium: true,
+      premium: true,
+      locked: false,
+      progress: 0
+    };
+    const out = rows.map((r) => ({ ...r, items: [...r.items] }));
+    out.find((r) => r.items.length > 0)?.items.unshift(demo);
+    return out;
+  }
+
   const rows = $derived.by<ContentRowData[]>(() => {
     const menu = focusManager.activeMenu;
     if (menu === 'settings') return [];
@@ -270,7 +338,10 @@
       ? contentCatalog[menu].filter((r) => r.title !== 'Karakter & Habit dari ClassOS')
       : contentCatalog[menu];
     // Semua menu non-Beranda: chunk 5 kolom per baris visual.
-    if (menu !== 'home') return chunkCatalogRows(base);
+    // Menu StikerNews: +1 item premium dummy [DEMO] di posisi pertama.
+    if (menu !== 'home') {
+      return chunkCatalogRows(menu === 'news' ? withDemoPremiumItem(base) : base);
+    }
     if (menu === 'home') {
       // Baris bawah "Eksplorasi Simulasi & Karakter" dihapus dari Beranda.
       const withoutExplore = base.filter(
@@ -436,25 +507,22 @@
         ? [2, 2, 2, 2, 10]
         : menu === 'home'
           ? // HeroBillboard hanya merender panah prev/next bila items.length > 1 —
-            // dengan 1 item bar hero hanya punya 3 tombol fokus (0..2).
+            // dengan 1 item bar hero hanya punya 2 tombol fokus (0..1).
             (rows[0]?.items.length ?? 0) > 1
-            ? [5]
-            : [3]
+            ? [4]
+            : [2]
           : menu === 'playlist' && savedPlaylist.items.length === 0
             ? [2]
-            : [3];
+            : [2];
     focusManager.setConfig({
       topbarCount,
       heroRows,
       rowCounts,
       playerBarCount: 9,
       sidebarMenuCount,
-      // Baris "Tersimpan" tidak merender pill "+ Playlist" — tanpa sub-fokus
-      // agar ArrowDown tidak mendarat di pill tak terlihat (Enter = unsave).
-      rowSubEnabled: !(
-        menu === 'playlist' &&
-        (rows[focusManager.rowIndex]?.id.startsWith('playlist-saved') ?? false)
-      )
+      // TV view-only: pill "+ Playlist" dihapus dari semua kartu — ArrowDown
+      // dari kartu langsung turun ke baris berikutnya (tanpa sub-fokus).
+      rowSubEnabled: false
     });
   });
 
@@ -486,7 +554,7 @@
     // Slot "Sedang Diputar" hilang saat tidak ada track: kembalikan fokus ke menu
     // sidebar terakhir yang valid (index menuItems.length = item menu paling bawah;
     // index 0 = input Search, index > menuItems.length = slot mini-player).
-    if (player.info === null && focusManager.sidebarIndex > menuItems.length + (isGuest ? 1 : 0)) {
+    if (player.info === null && focusManager.sidebarIndex > menuItems.length + 1) {
       focusManager.sidebarIndex = menuItems.length;
     }
     if (player.barDismissed && focusManager.zone === 'player-bar') {
@@ -560,25 +628,44 @@
     localStorage.setItem('classos_token', token ?? 'qr-session');
     window.history.replaceState({}, '', window.location.pathname);
     isAuthenticated = true;
-    const action = pendingAction;
     closeLoginModal();
-    if (!action) {
-      notify('Berhasil masuk ke ClassOS');
-      return;
-    }
-    const item = allCatalogItems.find((candidate) => candidate.id === action.itemId);
-    if (savedPlaylist.has(action.itemId)) {
-      notify(`${item?.title ?? 'Konten'} sudah ada di Playlist`);
-    } else if (!item) {
-      notify('Konten tidak ditemukan untuk ditambahkan ke Playlist');
-    } else {
-      togglePlaylistSave(item);
-    }
+    notify('Berhasil masuk ke ClassOS');
   }
 
   function handleTeacherLoginSuccess(session: TeacherSession): void {
+    // Simpan pending SEBELUM handleLoginSuccess -> closeLoginModal membersihkannya.
+    const pending = pendingPremiumItem;
     teacherSession = session;
     handleLoginSuccess(session.accessToken);
+    if (!pending) return;
+    // Flag is_premium/isPremium opsional (mis. akun demo); tanpa flag, sesi guru
+    // yang berhasil = akses premium (selaras hasPremiumAccess).
+    const flags = session as TeacherSession & { is_premium?: boolean; isPremium?: boolean };
+    const flagged = flags.is_premium !== undefined || flags.isPremium !== undefined;
+    const premium =
+      demoPremiumActive ||
+      (flagged
+        ? Boolean(flags.is_premium || flags.isPremium)
+        : Boolean(session.teacherUserId));
+    if (premium) {
+      launchMediaItem(pending);
+    } else {
+      // Pertahankan pendingPremiumItem (closeLoginModal sudah membersihkannya)
+      // agar Step 4 aktivasi bisa memutar konten yang ditunda.
+      pendingPremiumItem = pending;
+      openPremiumModal('plans');
+    }
+  }
+
+  /** Step 4 PremiumModal: tandai premium demo lokal, tutup modal, putar konten pending. */
+  function handlePremiumActivated(_planLabel: string, _start: Date, end: Date): void {
+    demoPremiumActive = true;
+    premiumUntil = end;
+    const pending = pendingPremiumItem;
+    pendingPremiumItem = null;
+    closePremiumModal();
+    notify('Paket ClassOS Family aktif — selamat menikmati kontennya');
+    if (pending) launchMediaItem(pending);
   }
 
   function playTeacherItems(items: MediaItem[], startIndex: number): void {
@@ -587,7 +674,13 @@
     launchMediaItem(first, items);
   }
 
-  function openLoginModal(): void {
+  function openLoginModal(reason?: 'report' | 'premium'): void {
+    loginNotice =
+      reason === 'premium'
+        ? 'Konten premium — masuk atau upgrade akun di aplikasi ClassOS mobile untuk memutar.'
+        : reason === 'report'
+          ? 'Masuk akun keluarga terlebih dahulu untuk melaporkan konten.'
+          : '';
     if (loginModalOpen) return;
     previousDomFocus =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -598,11 +691,82 @@
     void tick().then(() => nav.focus('modal'));
   }
 
+  /** Guard konten premium: guest -> gate popup (Step 1); user login non-premium -> plans (Step 3). */
+  function requestPremiumAccess(item: MediaItem | null): void {
+    if (isGuest) {
+      pendingPremiumItem = item;
+      openPremiumModal('gate');
+    } else {
+      pendingPremiumItem = item;
+      openPremiumModal('plans');
+    }
+  }
+
+  function openPremiumModal(step: 'gate' | 'plans' = 'plans'): void {
+    if (premiumModalOpen) return;
+    premiumModalStep = step;
+    premiumReturnFocus = nav.snapshot();
+    premiumModalOpen = true;
+    nav.lock('modal');
+    void tick().then(() => nav.focus('modal'));
+  }
+
+  function closePremiumModal(): void {
+    if (!premiumModalOpen) return;
+    premiumModalOpen = false;
+    nav.unlock();
+    const back = premiumReturnFocus;
+    premiumReturnFocus = null;
+    nav.restore(back);
+  }
+
+  /** Buka/tutup popover akun dari pill profil (topbar) atau footer sidebar. */
+  function toggleAccountPopover(anchor: 'top' | 'side'): void {
+    if (accountPopoverOpen) {
+      if (accountAnchor === anchor) closeAccountPopover();
+      else accountAnchor = anchor;
+      return;
+    }
+    accountAnchor = anchor;
+    accountPrevFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    accountPopoverOpen = true;
+    nav.lock('modal');
+    void tick().then(() => nav.focus('modal', 0));
+  }
+
+  function closeAccountPopover(): void {
+    if (!accountPopoverOpen) return;
+    accountPopoverOpen = false;
+    nav.unlock();
+    const el = accountPrevFocus;
+    accountPrevFocus = null;
+    void tick().then(() => {
+      if (el?.isConnected) el.focus({ preventScroll: true });
+    });
+  }
+
+  /** Keluar: hapus token + sesi guru, kembali ke Mode Tamu (guest). */
+  function handleLogout(): void {
+    clearTeacherSession();
+    try {
+      localStorage.removeItem('classos_token');
+    } catch {
+      /* storage tidak tersedia */
+    }
+    teacherSession = null;
+    isAuthenticated = false;
+    demoPremiumActive = false;
+    premiumUntil = null;
+    closeAccountPopover();
+    notify('Mode Tamu — Anda telah keluar');
+  }
+
   function closeLoginModal(): void {
     if (!loginModalOpen) return;
     loginModalOpen = false;
-    pendingAction = null;
     loginStatus = 'waiting';
+    pendingPremiumItem = null;
     nav.unlock();
     const domFocus = previousDomFocus;
     const navFocus = previousNavFocus;
@@ -635,30 +799,11 @@
     focusManager.sidebarIndex = 0;
   }
 
-  function togglePlaylistSave(item: MediaItem): void {
-    if (isGuest) {
-      pendingAction = { type: 'ADD_TO_PLAYLIST', itemId: item.id };
-      openLoginModal();
+  function openDetailOverlay(item: MediaItem): void {
+    if (isPremiumMedia(item) && !hasPremiumAccess) {
+      requestPremiumAccess(item);
       return;
     }
-    const saved = savedPlaylist.toggle(
-      toSavedItem({
-        id: item.id,
-        title: item.title,
-        category: item.category,
-        durationSec: item.durationSec,
-        duration: item.duration,
-        icon: item.theme.icon,
-        gradient: item.theme.gradient,
-        thumbnail: item.thumbnail || item.imageUrl,
-        imageUrl: item.thumbnail || item.imageUrl,
-        description: item.synopsis
-      })
-    );
-    notify(saved ? `Ditambahkan ke Playlist: ${item.title}` : `Dihapus dari Playlist: ${item.title}`);
-  }
-
-  function openDetailOverlay(item: MediaItem): void {
     overlayItem = item;
     overlaySimPreset = null;
     overlayMode = 'detail';
@@ -693,9 +838,36 @@
     focusManager.openOverlay([1, 2, 5], 2, 2);
   }
 
+  function isPremiumMedia(m: MediaItem | null | undefined): boolean {
+    return Boolean(m?.is_premium ?? m?.isPremium ?? m?.premium);
+  }
+
+  /** Putar/jeda dengan guard premium: resume trek premium tanpa akses dialihkan ke login. */
+  function togglePlayerPlayback(): void {
+    if (player.info?.isPremium && !hasPremiumAccess && player.status !== 'playing') {
+      requestPremiumAccess(player.info);
+      return;
+    }
+    player.toggle();
+  }
+
+  /** Prev/Next dengan guard premium: trek aktif premium tanpa akses diblokir. */
+  function stepPlayerPlayback(step: () => void): void {
+    if (premiumPlaybackBlocked) {
+      requestPremiumAccess(player.info);
+      return;
+    }
+    step();
+  }
+
   function launchMediaItem(item: MediaItem, rowItems?: MediaItem[]): void {
     if (item.locked) {
       notify(`"${item.title}" terkunci — masuk akun keluarga untuk membuka`);
+      return;
+    }
+
+    if (isPremiumMedia(item) && !hasPremiumAccess) {
+      requestPremiumAccess(item);
       return;
     }
 
@@ -791,7 +963,7 @@
           break;
         }
         if (npSlot === 1) {
-          player.togglePlay();
+          togglePlayerPlayback();
           break;
         }
         if (npSlot === 2) {
@@ -803,8 +975,9 @@
           if (searchResults.length > 0) focusManager.focusRowCard(0, 0);
           break;
         }
-        if (guestFootVisible && focusManager.sidebarIndex === guestFootIndex) {
-          openLoginModal();
+        if (footVisible && focusManager.sidebarIndex === footIndex) {
+          if (isGuest) openLoginModal();
+          else toggleAccountPopover('side');
           break;
         }
         const item = menuItems[focusManager.sidebarIndex - 1];
@@ -840,9 +1013,6 @@
           }
         } else if (focusManager.activeMenu === 'settings') {
           settingsStageRef?.activateCurrent();
-        } else if (focusManager.rowSub) {
-          // Enter pada pill "+ Playlist" -> toggle simpan/hapus.
-          if (focusedCard) togglePlaylistSave(focusedCard);
         } else {
           const currentRow = rows[focusManager.rowIndex]?.items ?? [];
           const item = currentRow[focusManager.colIndex];
@@ -917,6 +1087,32 @@
       }
       return;
     }
+    if (premiumModalOpen) {
+      const action = resolveKey(e);
+      if (!action) return;
+      e.preventDefault();
+      if (action === 'back') {
+        closePremiumModal();
+      } else if (action === 'left' || action === 'right' || action === 'up' || action === 'down') {
+        nav.move(action);
+      } else if (action === 'enter') {
+        nav.select();
+      }
+      return;
+    }
+    if (accountPopoverOpen) {
+      const action = resolveKey(e);
+      if (!action) return;
+      e.preventDefault();
+      if (action === 'back') {
+        closeAccountPopover();
+      } else if (action === 'left' || action === 'right' || action === 'up' || action === 'down') {
+        nav.move(action);
+      } else if (action === 'enter') {
+        nav.select();
+      }
+      return;
+    }
     // Remote media keys (VIDAA MediaPlayPause/MediaTrackNext/MediaTrackPrevious)
     // ditangani global di atas handler D-Pad agar tetap bekerja di semua zona.
     if (
@@ -927,33 +1123,18 @@
       e.keyCode === 19
     ) {
       e.preventDefault();
-      player.toggle();
+      togglePlayerPlayback();
       return;
     }
     if (e.key === 'MediaTrackNext' || e.keyCode === 425 || e.keyCode === 10252) {
       e.preventDefault();
-      player.next();
+      stepPlayerPlayback(() => player.next());
       return;
     }
     if (e.key === 'MediaTrackPrevious' || e.keyCode === 424 || e.keyCode === 10253) {
       e.preventDefault();
-      player.prev();
+      stepPlayerPlayback(() => player.prev());
       return;
-    }
-
-    // Tombol Favorite remote (bukan huruf keyboard) tetap bisa toggle playlist.
-    // Pintasan huruf 'P' dihapus: kontrol TV murni D-Pad.
-    if (
-      overlayMode === null &&
-      activeQuizItem === null &&
-      focusManager.zone === 'rows' &&
-      e.key === 'Favorite'
-    ) {
-      if (focusedCard) {
-        e.preventDefault();
-        togglePlaylistSave(focusedCard);
-        return;
-      }
     }
 
     // Input Search sidebar fokus: karakter & Backspace mengedit query;
@@ -1116,10 +1297,13 @@
       }}
       profileName={profileLabel}
       guestMode={isGuest}
-      footFocused={guestFootVisible &&
+      premium={hasPremiumAccess}
+      premiumUntil={premiumExpiry}
+      footFocused={footVisible &&
         focusManager.zone === 'sidebar' &&
-        focusManager.sidebarIndex === guestFootIndex}
+        focusManager.sidebarIndex === footIndex}
       onOpenLogin={openLoginModal}
+      onOpenAccount={() => toggleAccountPopover('side')}
       currentTrack={player.info}
       currentTime={player.time}
       duration={player.duration}
@@ -1145,6 +1329,7 @@
           menuLabel={activeMenuLabel}
           onFocusCol={(col) => focusManager.focusTopbar(col)}
           onOpenLogin={openLoginModal}
+          onOpenAccount={() => toggleAccountPopover('top')}
           onOpenPlayer={openPlayerFullscreenOverlay}
           onOpenSettings={() => selectMenu('settings', menuItems.length - 1)}
           onRefresh={() => notify('Katalog audio diperbarui')}
@@ -1427,9 +1612,7 @@
                       (focusManager.activeMenu === 'playlist' && savedPlaylist.items.length > 0) ||
                       focusManager.activeMenu === 'home'
                     }
-                    isSaved={(id) => savedPlaylist.has(id)}
                     onPlay={handleHeroPrimary}
-                    onTogglePlaylist={togglePlaylistSave}
                     onDetail={openDetailOverlay}
                     onFocusButton={(col) => focusManager.focusHero(0, col)}
                   />
@@ -1446,7 +1629,6 @@
                     subFocused={focusManager.zone === 'rows' && focusManager.rowSub && focusManager.rowIndex === rIdx}
                     isSaved={(id) => savedPlaylist.has(id)}
                     onSelectCard={(item, rowItems) => launchMediaItem(item, rowItems)}
-                    onTogglePlaylist={togglePlaylistSave}
                     onFocusCard={(r, c) => focusManager.focusRowCard(r, c)}
                   />
                 {/each}
@@ -1477,7 +1659,6 @@
         simPreset={overlaySimPreset}
         overlayRow={focusManager.overlayRow}
         overlayCol={focusManager.overlayCol}
-        isSaved={overlayItem ? savedPlaylist.has(overlayItem.id) : false}
         onUpdateLayout={(oRows, r, c) => {
           if (r !== undefined && c !== undefined) {
             focusManager.setOverlayRows(oRows, false);
@@ -1487,17 +1668,51 @@
           }
         }}
         onFocusCell={(r, c) => focusManager.focusOverlay(r, c)}
-        onToggleSave={togglePlaylistSave}
         onOpenBelajar={openBelajarOverlay}
         onLaunchItem={(item) => {
           overlayMode = null;
           focusManager.closeOverlay();
           launchMediaItem(item);
         }}
+        isGuest={isGuest}
+        hasPremiumAccess={hasPremiumAccess}
+        onOpenLogin={openLoginModal}
         onClose={closeOverlay}
         onConfirmExit={confirmExit}
         onNotify={notify}
       />
+    {/if}
+
+    {#if accountPopoverOpen}
+      <div
+        class="account-pop"
+        class:anchored-side={accountAnchor === 'side'}
+        role="dialog"
+        aria-label="Menu akun"
+      >
+        <p class="ap-name">{profileLabel}</p>
+        <button
+          type="button"
+          class="ap-btn"
+          use:focusable={{
+            zone: 'modal',
+            index: 0,
+            onSelect: () => {
+              closeAccountPopover();
+              selectMenu('settings', menuItems.length - 1);
+            }
+          }}
+        >
+          Pengaturan
+        </button>
+        <button
+          type="button"
+          class="ap-btn danger"
+          use:focusable={{ zone: 'modal', index: 1, onSelect: handleLogout }}
+        >
+          Keluar (Logout)
+        </button>
+      </div>
     {/if}
 
     {#if toast}
@@ -1508,7 +1723,25 @@
 
 {#if loginModalOpen}
   <div class="login-modal">
-    <TeacherLoginModal onSuccess={handleTeacherLoginSuccess} onClose={closeLoginModal} />
+    <TeacherLoginModal notice={loginNotice} onSuccess={handleTeacherLoginSuccess} onClose={closeLoginModal} />
+  </div>
+{/if}
+
+{#if premiumModalOpen}
+  <div class="premium-modal">
+    <PremiumModal
+      initialStep={premiumModalStep}
+      onClose={closePremiumModal}
+      onGateClose={() => {
+        pendingPremiumItem = null;
+        closePremiumModal();
+      }}
+      onLogin={() => {
+        closePremiumModal();
+        openLoginModal();
+      }}
+      onActivated={handlePremiumActivated}
+    />
   </div>
 {/if}
 
@@ -1517,6 +1750,12 @@
     position: fixed;
     inset: 0;
     z-index: 100;
+  }
+
+  .premium-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 110;
   }
 
   .viewport {
@@ -2192,6 +2431,65 @@
     font-weight: 600;
     color: var(--muted);
     max-width: 640px;
+  }
+
+  .account-pop {
+    position: absolute;
+    z-index: 90;
+    top: calc(var(--safe-y) + 60px);
+    right: calc(var(--safe-x) + 8px);
+    min-width: 230px;
+    padding: 10px;
+    border-radius: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: rgba(13, 19, 48, 0.97);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 18px 44px rgba(3, 6, 20, 0.6);
+  }
+
+  .account-pop.anchored-side {
+    top: auto;
+    right: auto;
+    left: 96px;
+    bottom: calc(var(--safe-y) + 56px);
+  }
+
+  .ap-name {
+    padding: 4px 12px 8px;
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .ap-btn {
+    min-height: 52px;
+    padding: 0 18px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    transition: background-color 140ms ease-out;
+  }
+
+  .ap-btn.danger {
+    color: #fecaca;
+    background: rgba(239, 68, 68, 0.14);
+    border-color: rgba(248, 113, 113, 0.35);
+  }
+
+  :global(.account-pop .ap-btn.is-focused) {
+    outline: 3px solid #ffffff;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 5px rgba(168, 85, 247, 0.45);
+    background: rgba(124, 58, 237, 0.3);
   }
 
   .toast {

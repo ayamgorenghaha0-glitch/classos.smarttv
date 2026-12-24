@@ -29,7 +29,7 @@
   type ZoneName = 'playlists' | 'actions' | 'items';
 
   let playlists = $state<TeacherPlaylist[]>([]);
-  let playlistIndex = $state(0); // 0..playlists.length-1 = playlist; playlists.length = Favorit
+  let playlistIndex = $state(0); // 0 = Favorit (default); 1..playlists.length = playlist
   let items = $state<TeacherContentItem[]>([]);
   let itemIndex = $state(0);
   let zone = $state<ZoneName>('playlists');
@@ -45,10 +45,16 @@
   let alive = true;
   let listEl = $state<HTMLElement | null>(null);
 
-  const hasTeacher = $derived(Boolean(session?.accessToken && session?.teacherUserId));
-  const isFavorite = $derived(playlistIndex >= playlists.length);
+  /** Sesi demo (login dummy) punya accessToken + flag isDemo tapi tanpa teacher_user_id. */
+  const isDemoSession = $derived(
+    Boolean((session as (TeacherSession & { isDemo?: boolean }) | null)?.isDemo)
+  );
+  const hasTeacher = $derived(
+    Boolean(session?.accessToken && (session.teacherUserId || isDemoSession))
+  );
+  const isFavorite = $derived(playlistIndex === 0);
   const collectionTotal = $derived(playlists.length + 1);
-  const selectedPlaylist = $derived(isFavorite ? null : (playlists[playlistIndex] ?? null));
+  const selectedPlaylist = $derived(isFavorite ? null : (playlists[playlistIndex - 1] ?? null));
   const coverTitle = $derived(
     isFavorite ? 'Favorit' : selectedPlaylist?.name || 'Playlist Saya'
   );
@@ -99,7 +105,7 @@
       if (!alive || seq !== requestSeq) return;
       syncSession(res.session);
       playlists = res.items;
-      if (resetSelection) playlistIndex = 0;
+      if (resetSelection) playlistIndex = 0; // Favorit selalu koleksi default
       else if (playlistIndex > playlists.length) playlistIndex = playlists.length;
       await loadCurrentItems(seq);
     } catch (err) {
@@ -118,7 +124,7 @@
     try {
       let list: TeacherContentItem[] = [];
       if (!isFavorite) {
-        const selected = playlists[playlistIndex];
+        const selected = playlists[playlistIndex - 1];
         if (selected) {
           const res = await fetchTeacherPlaylistDetail(selected.id, session);
           if (!alive || seq !== requestSeq) return;
@@ -380,7 +386,7 @@
           <p>
             {authRequired
               ? errorMsg || 'Sesi login berakhir. Masuk ulang untuk membuka playlist dan favorit gurumu.'
-              : 'Masuk untuk melihat playlist dan lagu edukasi favorit yang dikelola dari HP ClassOS Gurumu.'}
+              : 'Masuk untuk melihat playlist dan lagu edukasi favorit yang dikelola dari HP melalui ClassOS Family.'}
           </p>
           <div class="tl-guest-actions">
             <button

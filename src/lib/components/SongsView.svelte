@@ -2,12 +2,10 @@
   import Icon from './Icon.svelte';
   import SectionHead from './SectionHead.svelte';
   import LyricsScroller from './LyricsScroller.svelte';
-  import SavePlaylistButton from './SavePlaylistButton.svelte';
   import { focusable } from '../nav/focusable';
   import { songItems } from '../data/menuContent';
   import { player, fmtTime, parseDurationSec, type TrackSource } from '../stores/player.svelte';
   import { songSources, songCues } from '../data/songSources';
-  import { toEduSong } from '../stores/playlist.svelte';
   import { laguItems, contentStatus } from '../stores/contentStore.svelte';
   import type { IconName } from '../icons';
 
@@ -155,10 +153,6 @@
                 <span>{item.level ?? item.meta ?? item.category}</span>
               </span>
             </button>
-            <span class="sfoot">
-              <span></span>
-              <SavePlaylistButton item={toEduSong({ id: item.id, title: item.title, subtitle: 'Lagu Edukasi', duration: item.durationSec, gradient: item.theme.gradient, icon: item.theme.icon, imageUrl: item.thumbnail || item.imageUrl, src: (item as { audioUrl?: string }).audioUrl || item.src, lyrics: item.lyrics ?? [] })} {onaction} zone="category" index={i + 0.5} />
-            </span>
           </article>
         {/each}
       </div>
@@ -187,21 +181,6 @@
               {#if s.hasLyrics}<span class="stag"><Icon name="book" size={16} /> Lirik</span>{/if}
               <span class="sdur"><Icon name="clock" size={16} /> {s.duration}</span>
             </span>
-            <SavePlaylistButton
-              item={toEduSong({
-                id: s.id,
-                title: s.title,
-                subtitle: s.artist,
-                duration: songSources[s.id]?.duration ?? parseDurationSec(s.duration),
-                gradient: s.gradient,
-                icon: s.icon,
-                lyrics: songCues[s.id] ?? [],
-                src: songSources[s.id]?.src
-              })}
-              {onaction}
-              zone="category"
-              index={i + 0.5}
-            />
           </span>
         </article>
       {/each}

@@ -13,9 +13,7 @@
     overlayOpen: boolean;
     /** Mode Playlist Saya terisi: scrim latar lebih lebar & halus. */
     wideScrim?: boolean;
-    isSaved: (id: string) => boolean;
     onPlay: (item: MediaItem) => void;
-    onTogglePlaylist: (item: MediaItem) => void;
     onDetail: (item: MediaItem) => void;
     onFocusButton: (col: number) => void;
   }
@@ -26,9 +24,7 @@
     heroCol,
     focusZone,
     overlayOpen,
-    isSaved,
     onPlay,
-    onTogglePlaylist,
     onDetail,
     onFocusButton
   }: Props = $props();
@@ -39,7 +35,6 @@
   const heroSrc = $derived(item?.thumbnail || item?.imageUrl || '');
   let imgFailed = $state(false);
   $effect(() => { void heroSrc; imgFailed = false; });
-  const saved = $derived(item ? isSaved(item.id) : false);
   // Category API bisa membawa id channel numerik ("StikerNews · 7") — buang
   // segmen angka murni agar metadata tidak berakhir menggantung.
   const heroMeta = $derived.by(() => {
@@ -76,10 +71,9 @@
   export function activateCurrent(): void {
     if (!heroActive || !item) return;
     if (heroCol === 0) onPlay(item);
-    else if (heroCol === 1) onTogglePlaylist(item);
-    else if (heroCol === 2) onDetail(item);
-    else if (heroCol === 3) stepSlide(-1);
-    else if (heroCol === 4) stepSlide(1);
+    else if (heroCol === 1) onDetail(item);
+    else if (heroCol === 2) stepSlide(-1);
+    else if (heroCol === 3) stepSlide(1);
   }
 </script>
 
@@ -128,21 +122,9 @@
             <button
               type="button"
               class="btn secondary"
-              class:saved
               class:focused={heroActive && heroCol === 1}
-              onclick={() => onTogglePlaylist(item)}
-              onmouseenter={() => onFocusButton(1)}
-            >
-              <Icon name={saved ? 'check' : 'plus'} size={20} />
-              <span>{saved ? 'Di Playlist' : 'Playlist'}</span>
-            </button>
-
-            <button
-              type="button"
-              class="btn secondary"
-              class:focused={heroActive && heroCol === 2}
               onclick={() => onDetail(item)}
-              onmouseenter={() => onFocusButton(2)}
+              onmouseenter={() => onFocusButton(1)}
             >
               <Icon name="info" size={20} />
               <span>Detail</span>
@@ -152,10 +134,10 @@
               <button
                 type="button"
                 class="btn nav"
-                class:focused={heroActive && heroCol === 3}
+                class:focused={heroActive && heroCol === 2}
                 aria-label="Slide sebelumnya"
                 onclick={() => stepSlide(-1)}
-                onmouseenter={() => onFocusButton(3)}
+                onmouseenter={() => onFocusButton(2)}
               >
                 <span aria-hidden="true">◀</span>
               </button>
@@ -163,10 +145,10 @@
               <button
                 type="button"
                 class="btn nav"
-                class:focused={heroActive && heroCol === 4}
+                class:focused={heroActive && heroCol === 3}
                 aria-label="Slide berikutnya"
                 onclick={() => stepSlide(1)}
-                onmouseenter={() => onFocusButton(4)}
+                onmouseenter={() => onFocusButton(3)}
               >
                 <span aria-hidden="true">▶</span>
               </button>
